@@ -23,19 +23,9 @@ class ProductRemoteDataSource {
       },
     );
 
-    final data = response.data;
-    if (data is List) {
-      return data
-          .map((item) => ProductModel.fromJson(Map<String, dynamic>.from(item)))
-          .toList();
-    }
-    if (data is Map<String, dynamic>) {
-      final items = data['items'] as List? ?? const <dynamic>[];
-      return items
-          .map((item) => ProductModel.fromJson(Map<String, dynamic>.from(item)))
-          .toList();
-    }
-    return const <ProductModel>[];
+    return _itemsFrom(response.data)
+        .map((item) => ProductModel.fromJson(Map<String, dynamic>.from(item)))
+        .toList();
   }
 
   Future<ProductModel> fetchProductById(String id) async {
@@ -63,39 +53,29 @@ class ProductRemoteDataSource {
 
   Future<List<ProductModel>> fetchSimilarProducts(String productId) async {
     final response = await _apiClient.get('/products/$productId/similar');
-    final data = response.data;
-    if (data is List) {
-      return data
-          .map((item) => ProductModel.fromJson(Map<String, dynamic>.from(item)))
-          .toList();
-    }
-    if (data is Map<String, dynamic>) {
-      final items = data['items'] as List? ?? const <dynamic>[];
-      return items
-          .map((item) => ProductModel.fromJson(Map<String, dynamic>.from(item)))
-          .toList();
-    }
-    return const <ProductModel>[];
+    return _itemsFrom(response.data)
+        .map((item) => ProductModel.fromJson(Map<String, dynamic>.from(item)))
+        .toList();
   }
 
   Future<List<CategoryModel>> fetchCategories() async {
     final response = await _apiClient.get('/categories');
-    final data = response.data;
-    if (data is List) {
-      return data
-          .map(
-            (item) => CategoryModel.fromJson(Map<String, dynamic>.from(item)),
-          )
-          .toList();
+    return _itemsFrom(response.data)
+        .map((item) => CategoryModel.fromJson(Map<String, dynamic>.from(item)))
+        .toList();
+  }
+
+  List<dynamic> _itemsFrom(dynamic responseData) {
+    if (responseData is List) return responseData;
+    if (responseData is Map) {
+      final response = Map<String, dynamic>.from(responseData);
+      final payload = response['data'];
+      if (payload is List) return payload;
+      if (payload is Map && payload['items'] is List) {
+        return payload['items'] as List<dynamic>;
+      }
+      if (response['items'] is List) return response['items'] as List<dynamic>;
     }
-    if (data is Map<String, dynamic>) {
-      final items = data['items'] as List? ?? const <dynamic>[];
-      return items
-          .map(
-            (item) => CategoryModel.fromJson(Map<String, dynamic>.from(item)),
-          )
-          .toList();
-    }
-    return const <CategoryModel>[];
+    throw const FormatException('List response must contain an items array.');
   }
 }

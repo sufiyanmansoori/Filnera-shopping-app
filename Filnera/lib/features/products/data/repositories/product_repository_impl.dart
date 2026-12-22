@@ -8,9 +8,7 @@ import '../datasources/storefront_product_fallback_data_source.dart';
 import '../models/category_model.dart';
 import '../models/product_detail_model.dart';
 import '../models/product_model.dart';
-import '../models/product_review_model.dart';
 import '../models/product_specification_model.dart';
-import '../models/product_variant_model.dart';
 
 abstract class ProductRepository {
   Future<List<ProductModel>> fetchProducts({
@@ -47,64 +45,51 @@ class ProductRepositoryImpl implements ProductRepository {
     int pageSize = 20,
   }) async {
     final cached = await _localDataSource.getCachedProducts();
-    if (cached.isNotEmpty) {
-      return cached;
+    try {
+      final products = await _remoteDataSource.fetchProducts(
+        category: category,
+        page: page,
+        pageSize: pageSize,
+      );
+      await _localDataSource.cacheProducts(products);
+      return products;
+    } on DioException catch (error) {
+      if (cached.isNotEmpty && _canUseOfflineFallback(error)) return cached;
+      rethrow;
     }
-
-    final products = await _remoteDataSource.fetchProducts(
-      category: category,
-      page: page,
-      pageSize: pageSize,
-    );
-    await _localDataSource.cacheProducts(products);
-    return products;
   }
 
   @override
   Future<ProductModel> fetchProductById(String id) async {
     final cached = await _localDataSource.getCachedProduct(id);
-    if (cached != null) return cached;
-
-    final product = await _fetchProductOrFallback(id);
-    await _localDataSource.cacheProduct(product);
-    return product;
+    try {
+      final product = await _remoteDataSource.fetchProductById(id);
+      await _localDataSource.cacheProduct(product);
+      return product;
+    } on DioException catch (error) {
+      if (cached != null && _canUseOfflineFallback(error)) return cached;
+      final fallback = _fallbackDataSource.findById(id);
+      if (fallback == null || !_canUseOfflineFallback(error)) rethrow;
+      await _localDataSource.cacheProduct(fallback);
+      return fallback;
+    }
   }
 
   @override
   Future<ProductDetailModel> fetchProductDetails(String id) async {
     final cachedProduct = await _localDataSource.getCachedProduct(id);
-    if (cachedProduct != null) {
-      return ProductDetailModel(
-        product: cachedProduct,
-        variants: const <ProductVariantModel>[],
-        specifications: const <ProductSpecificationModel>[],
-        reviews: const <ProductReviewModel>[],
-        sellerName: cachedProduct.sellerName,
-        deliveryMessage: 'Free delivery available',
-        offers: cachedProduct.offers,
-        images: cachedProduct.images,
-      );
-    }
-
     try {
       final product = await _remoteDataSource.fetchProductDetails(id);
       await _localDataSource.cacheProduct(product.product);
       return product;
     } on DioException catch (error) {
+      if (cachedProduct != null && _canUseOfflineFallback(error)) {
+        return _detailsFor(cachedProduct);
+      }
       final fallbackProduct = _fallbackDataSource.findById(id);
       if (fallbackProduct == null || !_canUseOfflineFallback(error)) rethrow;
       await _localDataSource.cacheProduct(fallbackProduct);
       return _detailsFor(fallbackProduct);
-    }
-  }
-
-  Future<ProductModel> _fetchProductOrFallback(String id) async {
-    try {
-      return await _remoteDataSource.fetchProductById(id);
-    } on DioException catch (error) {
-      final product = _fallbackDataSource.findById(id);
-      if (product == null || !_canUseOfflineFallback(error)) rethrow;
-      return product;
     }
   }
 
@@ -116,7 +101,7 @@ class ProductRepositoryImpl implements ProductRepository {
 
   ProductDetailModel _detailsFor(ProductModel product) => ProductDetailModel(
     product: product,
-    variants: const <ProductVariantModel>[],
+    variants: product.variants,
     specifications: product.specifications.entries
         .map(
           (entry) => ProductSpecificationModel(
@@ -125,7 +110,7 @@ class ProductRepositoryImpl implements ProductRepository {
           ),
         )
         .toList(),
-    reviews: const <ProductReviewModel>[],
+    reviews: product.reviews,
     sellerName: product.sellerName,
     deliveryMessage: 'Free delivery available',
     offers: product.offers,

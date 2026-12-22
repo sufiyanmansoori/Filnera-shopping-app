@@ -31,6 +31,9 @@ jest.mock('../../../src/services/notification/sms.service', () => ({
     message: 'Twilio is not configured.',
   }),
 }));
+jest.mock('../../../src/services/cart/coupon.service', () => ({
+  findValidCoupon: jest.fn(),
+}));
 
 const Product = require('../../../src/models/Product.model');
 const User = require('../../../src/models/User.model');
@@ -39,6 +42,7 @@ const Cart = require('../../../src/models/Cart.model');
 const orderStore = require('../../../src/services/supabase/order-store.service');
 const emailService = require('../../../src/services/notification/email.service');
 const smsService = require('../../../src/services/notification/sms.service');
+const couponService = require('../../../src/services/cart/coupon.service');
 const orderService = require('../../../src/services/order/order.service');
 
 const address = {
@@ -128,6 +132,7 @@ describe('order service', () => {
       status: 'skipped',
       message: 'Twilio is not configured.',
     });
+    couponService.findValidCoupon.mockReset();
   });
 
   test('creates an order using database product prices and records notifications', async () => {
@@ -177,6 +182,55 @@ describe('order service', () => {
           product_id: '507f1f77bcf86cd799439011',
           unit_price: 725,
           quantity: 2,
+        }),
+      ]
+    );
+  });
+
+  test('prices selected variants and revalidates coupon discount from server totals', async () => {
+    Product.findOne.mockResolvedValue({
+      _id: '507f1f77bcf86cd799439011',
+      name: 'Wireless Headphones',
+      imageUrl: 'https://example.test/headphones.png',
+      price: 725,
+      stock: 5,
+      sellerName: 'Filnera Store',
+      variants: [
+        {
+          _id: '507f1f77bcf86cd799439012',
+          sku: 'HEAD-BLACK',
+          color: 'Black',
+          price: 800,
+          stock: 3,
+          imageUrl: 'https://example.test/headphones-black.png',
+        },
+      ],
+    });
+    couponService.findValidCoupon.mockResolvedValue({ discount: 160 });
+
+    await orderService.createOrder('customer-1', {
+      items: [
+        {
+          productId: '507f1f77bcf86cd799439011',
+          variantId: '507f1f77bcf86cd799439012',
+          quantity: 2,
+          price: 1,
+        },
+      ],
+      shippingAddress: address,
+      couponCode: 'filnera20',
+      discount: 9999,
+    });
+
+    expect(couponService.findValidCoupon).toHaveBeenCalledWith('filnera20', 1600);
+    expect(orderStore.createOrderWithItems).toHaveBeenCalledWith(
+      expect.objectContaining({ subtotal: 1600, discount: 160, total: 1440 }),
+      [
+        expect.objectContaining({
+          unit_price: 800,
+          quantity: 2,
+          variant: 'Black',
+          product_image: 'https://example.test/headphones-black.png',
         }),
       ]
     );
@@ -541,5 +595,36 @@ describe('order service', () => {
       statusCode: 409,
     });
     expect(orderStore.updateOrder).not.toHaveBeenCalled();
+  });
+
+  test('stores custom courier tracking message and location in the status timeline', async () => {
+    orderStore.getOrderById.mockResolvedValue(
+      storedOrder({ status: 'shipped', status_history: [] })
+    );
+    orderStore.updateOrder.mockImplementation(async (_id, update) =>
+      storedOrder({
+        status: update.status,
+        status_history: update.status_history,
+      })
+    );
+
+    await orderService.updateOrderStatus(orderId, 'out_for_delivery', {
+      message: 'Courier is nearby.',
+      location: 'Lucknow Hub',
+    });
+
+    expect(orderStore.updateOrder).toHaveBeenCalledWith(
+      orderId,
+      expect.objectContaining({
+        status_history: [
+          expect.objectContaining({
+            status: 'out_for_delivery',
+            message: 'Courier is nearby.',
+            location: 'Lucknow Hub',
+          }),
+        ],
+      }),
+      { expectedStatus: 'shipped' }
+    );
   });
 });

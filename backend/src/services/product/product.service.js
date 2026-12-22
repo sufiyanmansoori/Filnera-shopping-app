@@ -7,9 +7,7 @@ const MAX_PAGE_SIZE = 100;
 
 function parsePositiveInteger(value, fallback, maximum = Number.MAX_SAFE_INTEGER) {
   const parsed = Number.parseInt(value, 10);
-  return Number.isInteger(parsed) && parsed > 0
-    ? Math.min(parsed, maximum)
-    : fallback;
+  return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, maximum) : fallback;
 }
 
 function escapeRegex(value) {
@@ -17,20 +15,18 @@ function escapeRegex(value) {
 }
 
 function serializeProduct(product) {
-  const source = typeof product.toObject === 'function'
-    ? product.toObject()
-    : product;
+  const source = typeof product.toObject === 'function' ? product.toObject() : product;
   const id = String(source._id || source.id || source.sku || '');
   const imageUrl = source.imageUrl || source.image_url || '';
   const price = Number(source.price) || 0;
-  const compareAtPrice = Number(
-    source.compareAtPrice || source.originalPrice || source.original_price,
-  ) || price;
-  const images = Array.isArray(source.images) && source.images.length
-    ? source.images
-    : imageUrl
-      ? [imageUrl]
-      : [];
+  const compareAtPrice =
+    Number(source.compareAtPrice || source.originalPrice || source.original_price) || price;
+  const images =
+    Array.isArray(source.images) && source.images.length
+      ? source.images
+      : imageUrl
+        ? [imageUrl]
+        : [];
 
   return {
     ...source,
@@ -45,10 +41,14 @@ function serializeProduct(product) {
     brand: source.brand || 'Filnera',
     imageUrl,
     images,
-    gallery: Array.isArray(source.gallery) && source.gallery.length
-      ? source.gallery
-      : images,
+    gallery: Array.isArray(source.gallery) && source.gallery.length ? source.gallery : images,
     features: Array.isArray(source.features) ? source.features : [],
+    highlights: Array.isArray(source.highlights) ? source.highlights : [],
+    specifications:
+      source.specifications instanceof Map
+        ? Object.fromEntries(source.specifications)
+        : source.specifications || {},
+    variants: Array.isArray(source.variants) ? source.variants : [],
     rating: Number(source.rating) || 0,
     reviewCount: Number(source.reviewCount) || 0,
     stock: Number(source.stock) || 0,
@@ -60,8 +60,10 @@ function serializeProduct(product) {
 
 function matchesFallback(product, query, category) {
   const searchableText = `${product.name} ${product.category} ${product.brand || ''}`;
-  return (!query || searchableText.toLowerCase().includes(query.toLowerCase()))
-    && (!category || product.category.toLowerCase() === category.toLowerCase());
+  return (
+    (!query || searchableText.toLowerCase().includes(query.toLowerCase())) &&
+    (!category || product.category.toLowerCase() === category.toLowerCase())
+  );
 }
 
 async function getProducts({
@@ -94,7 +96,8 @@ async function getProducts({
   const catalogCount = await Product.countDocuments({ isActive: { $ne: false } });
   if (catalogCount === 0) {
     const items = fallbackProducts.filter((product) =>
-      matchesFallback(product, normalizedQuery, normalizedCategory));
+      matchesFallback(product, normalizedQuery, normalizedCategory)
+    );
     return {
       items: items.slice(offset, offset + limit).map(serializeProduct),
       total: items.length,

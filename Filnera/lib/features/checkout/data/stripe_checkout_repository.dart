@@ -48,6 +48,7 @@ class StripeCheckoutRepository {
     required Map<String, dynamic> shippingAddress,
     required bool buyNow,
     required bool smsOptIn,
+    String? couponCode,
   }) async {
     final response = await _apiClient.post(
       '/payments/checkout',
@@ -56,6 +57,8 @@ class StripeCheckoutRepository {
         'shippingAddress': shippingAddress,
         'buyNow': buyNow,
         'smsOptIn': smsOptIn,
+        if (couponCode != null && couponCode.trim().isNotEmpty)
+          'couponCode': couponCode.trim().toUpperCase(),
       },
     );
     return StripeCheckoutSession.fromJson(_data(response.data));

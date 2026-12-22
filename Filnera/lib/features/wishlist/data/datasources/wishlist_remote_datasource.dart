@@ -8,14 +8,31 @@ class WishlistRemoteDataSource {
 
   final ApiClient _apiClient;
 
-  Future<WishlistModel> fetchWishlist(String userId) async {
-    final response = await _apiClient.get('/wishlist/$userId');
-    if (response.data is Map<String, dynamic>) {
-      return WishlistModel.fromJson(response.data as Map<String, dynamic>);
+  Future<WishlistModel> fetchWishlist(String _) async {
+    final response = await _apiClient.get('/wishlists');
+    final body = response.data;
+    final data = body is Map ? body['data'] : null;
+    final items = data is Map ? data['items'] : null;
+    if (items is! List) {
+      throw const FormatException('Wishlist response is invalid.');
     }
     return WishlistModel(
-      items: <WishlistItemModel>[],
+      items: items
+          .whereType<Map>()
+          .map(
+            (item) =>
+                WishlistItemModel.fromJson(Map<String, dynamic>.from(item)),
+          )
+          .toList(),
       updatedAt: DateTime.now(),
     );
+  }
+
+  Future<void> addToWishlist(String productId) async {
+    await _apiClient.post('/wishlists', data: {'productId': productId});
+  }
+
+  Future<void> removeFromWishlist(String productId) async {
+    await _apiClient.delete('/wishlists/${Uri.encodeComponent(productId)}');
   }
 }

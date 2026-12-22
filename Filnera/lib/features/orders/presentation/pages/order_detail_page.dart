@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../data/models/order_model.dart';
+import '../../data/models/tracking_event_model.dart';
 import '../../data/repositories/order_api_repository.dart';
+import '../widgets/order_timeline_widget.dart';
 
 class OrderDetailPage extends StatefulWidget {
   const OrderDetailPage({
@@ -159,15 +161,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
             ),
           ),
           const SizedBox(height: 12),
-          _sectionCard(
-            title: 'Order progress',
-            child: order.statusHistory.isEmpty
-                ? Text('Current status: ${_statusTitle(order.status)}')
-                : Column(
-                    children: order.statusHistory
-                        .map((event) => _statusEvent(context, event))
-                        .toList(),
-                  ),
+          OrderTimelineWidget(
+            events: order.statusHistory
+                .map(TrackingEvent.fromJson)
+                .toList(growable: false),
+            currentStatus: order.status,
           ),
           const SizedBox(height: 12),
           _sectionCard(
@@ -384,22 +382,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
-  }
-
-  Widget _statusEvent(BuildContext context, Map<String, dynamic> event) {
-    final at = DateTime.tryParse(event['at']?.toString() ?? '');
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.check_circle, color: Colors.green),
-      title: Text(_statusTitle(event['status']?.toString() ?? 'processing')),
-      subtitle: Text(
-        [
-          event['message']?.toString() ?? '',
-          if (at != null) MaterialLocalizations.of(context).formatFullDate(at),
-        ].where((part) => part.isNotEmpty).join('\n'),
-      ),
-      isThreeLine: at != null,
-    );
   }
 
   Widget _sectionCard({required String title, required Widget child}) => Card(

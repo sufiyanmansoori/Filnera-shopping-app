@@ -8,6 +8,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../data/models/product_model.dart';
 import '../../../shop/shop_store.dart';
+import '../../../wishlist/presentation/widgets/wishlist_toggle_button.dart';
 
 class ProductDetailPage extends StatefulWidget {
   const ProductDetailPage({super.key, required this.product});
@@ -29,9 +30,9 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     appBar: AppBar(
       title: Text(product.name),
       actions: [
-        IconButton(
-          onPressed: () => ShopStore.toggleWishlist(product.id),
-          icon: const Icon(Icons.favorite_border),
+        WishlistToggleButton(
+          productId: product.id,
+          iconOnly: true,
         ),
         IconButton(
           onPressed: () => context.push('/cart'),

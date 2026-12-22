@@ -8,6 +8,7 @@ const orderStore = require('../supabase/order-store.service');
 const { cartAndOrderProducts: fallbackProducts } = require('../../data/marketplaceCatalog');
 const emailService = require('../notification/email.service');
 const smsService = require('../notification/sms.service');
+const couponService = require('../cart/coupon.service');
 const AppError = require('../../exceptions/AppError');
 
 const ORDER_STATUSES = [
@@ -101,22 +102,51 @@ async function prepareItems(items) {
       const product = await findProduct(String(item.productId || item.id || ''));
       if (!product) throw new AppError('One of the selected products is unavailable.', 404);
       const stock = Number(product.stock) || 0;
-      if (quantity > stock) {
+      let selectedVariant = null;
+      if (Array.isArray(product.variants) && product.variants.length > 0) {
+        const variantInput = item.variantId || item.variantSku || item.variant;
+        const variantKey = String(
+          typeof variantInput === 'object'
+            ? variantInput.id || variantInput._id || variantInput.sku || ''
+            : variantInput || ''
+        ).trim();
+        const matchingVariants = product.variants.filter((variant) => {
+          const label = [variant.size, variant.color].filter(Boolean).join(' / ');
+          const values = [variant._id, variant.sku, label];
+          if (!variant.color) values.push(variant.size);
+          if (!variant.size) values.push(variant.color);
+          return values.some(
+            (value) => value && String(value).trim().toLowerCase() === variantKey.toLowerCase()
+          );
+        });
+        if (matchingVariants.length !== 1) {
+          throw new AppError(`Choose an available variant for ${product.name}.`, 400);
+        }
+        [selectedVariant] = matchingVariants;
+        if (quantity > Number(selectedVariant.stock || 0)) {
+          throw new AppError(`${product.name} does not have enough stock for that variant.`, 409);
+        }
+      } else if (quantity > stock) {
         throw new AppError(`${product.name} does not have enough stock.`, 409);
       }
-      const unitPrice = Math.round(Number(product.price) * 100) / 100;
+      const unitPrice = Math.round(Number(selectedVariant?.price ?? product.price) * 100) / 100;
       if (!Number.isFinite(unitPrice) || unitPrice < 0) {
         throw new AppError(`${product.name} has an invalid price.`, 409);
       }
 
       const id = String(product._id || product.id || product.sku);
+      const variantName = selectedVariant
+        ? [selectedVariant.size, selectedVariant.color].filter(Boolean).join(' / ') ||
+          selectedVariant.sku ||
+          String(selectedVariant._id)
+        : String(item.variant || 'Default').slice(0, 100);
       return {
         productId: id,
         productName: product.name,
-        productImage: product.imageUrl || product.image_url || '',
+        productImage: selectedVariant?.imageUrl || product.imageUrl || product.image_url || '',
         unitPrice,
         quantity,
-        variant: String(item.variant || 'Default').slice(0, 100),
+        variant: variantName.slice(0, 100),
         seller: product.sellerName || 'Filnera Store',
         sellerId: String(product.sellerId || ''),
       };
@@ -474,11 +504,15 @@ async function createOrderRecord(userId, input, paymentMethod) {
   const subtotal =
     Math.round(items.reduce((total, item) => total + item.unitPrice * item.quantity, 0) * 100) /
     100;
-  if (paymentMethod === 'stripe' && subtotal <= 0) {
+  const coupon = input.couponCode
+    ? await couponService.findValidCoupon(input.couponCode, subtotal)
+    : null;
+  const discount = coupon?.discount || 0;
+  const deliveryFee = 0;
+  const total = Math.round((subtotal + deliveryFee - discount) * 100) / 100;
+  if (paymentMethod === 'stripe' && total <= 0) {
     throw new AppError('Online payment requires an order total greater than zero.', 400);
   }
-  const deliveryFee = 0;
-  const discount = 0;
   const now = new Date();
   const estimatedDelivery = new Date(now);
   estimatedDelivery.setDate(estimatedDelivery.getDate() + 5);
@@ -492,7 +526,7 @@ async function createOrderRecord(userId, input, paymentMethod) {
       subtotal,
       delivery_fee: deliveryFee,
       discount,
-      total: subtotal + deliveryFee - discount,
+      total,
       payment_method: paymentMethod,
       payment_status: 'pending',
       shipping_address: shippingAddress,
@@ -685,9 +719,20 @@ async function getOrderById(userId, orderId, admin = false) {
   return order ? normalizeOrder(order) : null;
 }
 
-async function updateOrderStatus(orderId, status) {
+async function updateOrderStatus(orderId, status, tracking = {}) {
   if (!ORDER_STATUSES.includes(status)) {
     throw new AppError('Unsupported order status.', 400);
+  }
+  if (
+    (tracking.message !== undefined && typeof tracking.message !== 'string') ||
+    (tracking.location !== undefined && typeof tracking.location !== 'string')
+  ) {
+    throw new AppError('Tracking message and location must be text.', 400);
+  }
+  const message = String(tracking.message || STATUS_MESSAGES[status]).trim();
+  const location = String(tracking.location || '').trim();
+  if (message.length > 240 || location.length > 120) {
+    throw new AppError('Tracking message or location exceeds the allowed length.', 400);
   }
   if (!orderStore.UUID_PATTERN.test(orderId || '')) return null;
   const storedOrder = await orderStore.getOrderById(orderId, { admin: true });
@@ -706,8 +751,9 @@ async function updateOrderStatus(orderId, status) {
     ...order.statusHistory,
     {
       status,
-      message: STATUS_MESSAGES[status],
+      message: message || STATUS_MESSAGES[status],
       at: new Date().toISOString(),
+      ...(location ? { location } : {}),
     },
   ];
   const updatedOrder = await orderStore.updateOrder(
@@ -743,6 +789,7 @@ async function getOrderTracking(userId, orderId, admin = false) {
     status: order.status,
     estimatedDelivery: order.estimatedDelivery,
     statusHistory: order.statusHistory,
+    events: order.statusHistory,
   };
 }
 

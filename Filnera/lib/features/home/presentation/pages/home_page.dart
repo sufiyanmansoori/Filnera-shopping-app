@@ -10,12 +10,14 @@ import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/product_image.dart';
 import '../../../../data/repositories/catalog_repository.dart';
 import '../../../../data/models/product_model.dart';
+import '../../../../features/products/data/models/product_model.dart'
+    as marketplace;
 import '../../../admin/data/admin_product_store.dart';
 import '../../../cart/data/models/cart_item_model.dart';
 import '../../../cart/presentation/providers/cart_provider.dart';
 import '../widgets/auto_ad_carousel.dart';
-import '../../../shop/shop_store.dart';
 import '../../../navigation/data/category_navigation_store.dart';
+import '../../../wishlist/presentation/widgets/wishlist_toggle_button.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -649,18 +651,24 @@ class ProductGridTile extends StatelessWidget {
                 Positioned(
                   right: 8,
                   top: 8,
-                  child: ValueListenableBuilder<Set<String>>(
-                    valueListenable: ShopStore.wishlist,
-                    builder: (_, saved, _) => CircleAvatar(
-                      backgroundColor: Colors.white,
-                      child: IconButton(
-                        icon: Icon(
-                          saved.contains(product.id)
-                              ? Icons.favorite
-                              : Icons.favorite_border,
-                          color: Colors.red,
-                        ),
-                        onPressed: () => ShopStore.toggleWishlist(product.id),
+                  child: CircleAvatar(
+                    backgroundColor: Colors.white,
+                    child: WishlistToggleButton(
+                      productId: product.id,
+                      iconOnly: true,
+                      product: marketplace.ProductModel(
+                        id: product.id,
+                        name: product.name,
+                        description: product.description,
+                        price: product.price,
+                        compareAtPrice: product.originalPrice,
+                        category: product.category,
+                        brand: product.brand,
+                        imageUrl: product.imageUrl,
+                        images: product.gallery,
+                        rating: product.rating,
+                        reviewCount: product.reviewCount,
+                        stock: product.stock,
                       ),
                     ),
                   ),

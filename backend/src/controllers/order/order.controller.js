@@ -22,11 +22,7 @@ const orderController = {
   }),
 
   getOrderById: asyncHandler(async (req, res) => {
-    const order = await orderService.getOrderById(
-      req.user.sub,
-      req.params.id,
-      isAdmin(req),
-    );
+    const order = await orderService.getOrderById(req.user.sub, req.params.id, isAdmin(req));
     if (!order) throw new AppError('Order not found.', 404);
     return successResponse(res, 200, order, 'Order details fetched');
   }),
@@ -35,28 +31,24 @@ const orderController = {
     const order = await orderService.retryOrderNotifications(
       req.user.sub,
       req.params.id,
-      isAdmin(req),
+      isAdmin(req)
     );
     if (!order) throw new AppError('Order not found.', 404);
     return successResponse(res, 200, order, 'Order notifications retried');
   }),
 
   getTracking: asyncHandler(async (req, res) => {
-    const tracking = await orderService.getOrderTracking(
-      req.user.sub,
-      req.params.id,
-      isAdmin(req),
-    );
+    const tracking = await orderService.getOrderTracking(req.user.sub, req.params.id, isAdmin(req));
     if (!tracking) throw new AppError('Order not found.', 404);
     return successResponse(res, 200, tracking, 'Order tracking fetched');
   }),
 
   updateStatus: asyncHandler(async (req, res) => {
     if (!isAdmin(req)) throw new AppError('Admin access required.', 403);
-    const order = await orderService.updateOrderStatus(
-      req.params.id,
-      req.body.status,
-    );
+    const order = await orderService.updateOrderStatus(req.params.id, req.body.status, {
+      message: req.body.message,
+      location: req.body.location,
+    });
     if (!order) throw new AppError('Order not found.', 404);
     return successResponse(res, 200, order, 'Order status updated');
   }),

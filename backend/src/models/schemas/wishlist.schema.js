@@ -1,2 +1,11 @@
 const mongoose = require('mongoose');
-module.exports = new mongoose.Schema({ userId: String, productIds: [String] }, { timestamps: true });
+
+const wishlistSchema = new mongoose.Schema(
+  {
+    userId: { type: String, required: true, unique: true, index: true },
+    productIds: { type: [String], default: [] },
+  },
+  { timestamps: true }
+);
+
+module.exports = wishlistSchema;

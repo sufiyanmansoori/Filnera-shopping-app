@@ -19,6 +19,7 @@ class _SellerDashboardScreenState extends State<SellerDashboardScreen> {
   final _description = TextEditingController();
   SellerProfile? _profile;
   SellerDashboardStats? _stats;
+  List<SellerOrder> _orders = const [];
   bool _isLoading = true;
   bool _isSaving = false;
   String? _error;
@@ -48,6 +49,7 @@ class _SellerDashboardScreenState extends State<SellerDashboardScreen> {
       _profile = profile;
       if (profile != null) {
         _stats = await _repository.getDashboard();
+        _orders = await _repository.getOrders();
       }
     } catch (error) {
       _error = 'Unable to load seller information: $error';
@@ -149,7 +151,7 @@ class _SellerDashboardScreenState extends State<SellerDashboardScreen> {
             child: ListTile(
               leading: const CircleAvatar(child: Icon(Icons.storefront)),
               title: Text(_profile!.shopName),
-              subtitle: Text('Seller account • ${_profile!.email}'),
+              subtitle: Text('Seller rating unavailable • ${_profile!.email}'),
               trailing: IconButton(
                 tooltip: 'Edit shop profile',
                 onPressed: () => context.push('/seller/profile'),
@@ -175,9 +177,9 @@ class _SellerDashboardScreenState extends State<SellerDashboardScreen> {
                     icon: Icons.currency_rupee,
                   ),
                   _StatCard(
-                    title: "Today's orders",
-                    value: _money(stats.todayOrderValue),
-                    icon: Icons.today_outlined,
+                    title: 'Total orders',
+                    value: '${stats.totalOrders}',
+                    icon: Icons.receipt_long_outlined,
                   ),
                   _StatCard(
                     title: 'Pending orders',
@@ -198,6 +200,39 @@ class _SellerDashboardScreenState extends State<SellerDashboardScreen> {
             ),
           ],
           const SizedBox(height: 20),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Recent orders',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+              ),
+              TextButton(
+                onPressed: () => context.push('/seller/orders'),
+                child: const Text('View all'),
+              ),
+            ],
+          ),
+          if (_orders.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Text('No orders with your products yet.'),
+            )
+          else
+            for (final order in _orders.take(5))
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.receipt_long_outlined),
+                  title: Text(order.orderNumber),
+                  subtitle: Text(
+                    '${order.status.replaceAll('_', ' ')} • '
+                    '${order.createdAt?.toLocal().toString().split('.').first ?? 'Date unavailable'}',
+                  ),
+                  trailing: Text(_money(order.total)),
+                ),
+              ),
+          const SizedBox(height: 12),
           const Text(
             'Manage your shop',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
@@ -237,6 +272,12 @@ class _SellerDashboardScreenState extends State<SellerDashboardScreen> {
                     title: 'Shop profile',
                     subtitle: 'Contact and shop details',
                     onTap: () => context.push('/seller/profile'),
+                  ),
+                  _SellerActionCard(
+                    icon: Icons.account_balance_wallet_outlined,
+                    title: 'Wallet & payments',
+                    subtitle: 'Earnings and transaction history',
+                    onTap: () => context.push('/seller/wallet'),
                   ),
                 ],
               );
@@ -291,7 +332,7 @@ class _SellerActionCard extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => Card(

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../data/models/tracking_event_model.dart';
 import '../providers/order_provider.dart';
 import '../widgets/tracking_map_widget.dart';
 import '../widgets/order_timeline_widget.dart';
@@ -43,8 +44,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
               const SizedBox(height: 12),
               Text('Status: ${tracking?.status ?? 'Unknown'}'),
               const SizedBox(height: 12),
-              const OrderTimelineWidget(
-                timeline: ['Order placed', 'Packed', 'On the way'],
+              OrderTimelineWidget(
+                events: tracking?.events ?? const <TrackingEvent>[],
+                currentStatus: tracking?.status,
               ),
             ],
           );

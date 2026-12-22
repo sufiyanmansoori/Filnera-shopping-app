@@ -9,6 +9,7 @@ import '../../../cart/data/models/cart_item_model.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../cart/presentation/providers/cart_provider.dart';
+import '../../../cart/presentation/widgets/coupon_input_widget.dart';
 import '../../data/checkout_intent_store.dart';
 
 enum PaymentMethod { card, upi, wallet, cod }
@@ -33,17 +34,22 @@ class _CheckoutPageState extends State<CheckoutPage> {
 
   @override
   Widget build(BuildContext context) {
-    final providerCart = context.watch<CartProvider>().cart;
+    final cartProvider = context.watch<CartProvider>();
+    final providerCart = cartProvider.cart;
     final buyNowItem = widget.buyNow ? CheckoutIntentStore.buyNowItem : null;
     if (!widget.buyNow) CheckoutIntentStore.clear();
     final items = buyNowItem == null
         ? const <CartItemModel>[]
         : <CartItemModel>[buyNowItem];
+    final buyNowSubtotal = buyNowItem?.subtotal ?? 0;
+    final buyNowCoupon = widget.buyNow
+        ? cartProvider.checkoutCouponFor(buyNowSubtotal)
+        : null;
     final effectiveCart = widget.buyNow
         ? CartModel(
             items: items,
-            couponCode: '',
-            discount: 0,
+            couponCode: buyNowCoupon?.code ?? '',
+            discount: cartProvider.checkoutDiscountFor(buyNowSubtotal),
             deliveryFee: providerCart.deliveryFee,
           )
         : providerCart;
@@ -74,6 +80,21 @@ class _CheckoutPageState extends State<CheckoutPage> {
               ),
               const SizedBox(height: 16),
             ],
+            CouponInputWidget(
+              onApply: (code) => cartProvider.applyCoupon(
+                code,
+                cartTotal: widget.buyNow ? subtotal : null,
+              ),
+              onRemove: widget.buyNow
+                  ? cartProvider.removeCheckoutCoupon
+                  : cartProvider.removeCoupon,
+              isLoading: cartProvider.isApplyingCoupon,
+              appliedCode: widget.buyNow
+                  ? buyNowCoupon?.code
+                  : cartProvider.appliedCoupon?.code,
+              error: cartProvider.couponError,
+            ),
+            const SizedBox(height: 16),
             const Text(
               'Shipping address',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),

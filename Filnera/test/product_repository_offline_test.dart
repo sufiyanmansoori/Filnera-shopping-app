@@ -9,9 +9,30 @@ import 'package:filnera/features/products/data/models/product_model.dart';
 import 'package:filnera/features/products/data/repositories/product_repository_impl.dart';
 import 'package:filnera/features/products/presentation/providers/product_provider.dart';
 import 'package:filnera/features/products/presentation/screens/product_detail_screen.dart';
+import 'package:filnera/features/auth/presentation/providers/auth_provider.dart';
+import 'package:filnera/features/wishlist/data/repositories/wishlist_repository_impl.dart';
+import 'package:filnera/features/wishlist/presentation/providers/wishlist_provider.dart';
 
 void main() {
   group('ProductRepositoryImpl offline details', () {
+    test(
+      'refreshes cached product details when the API is available',
+      () async {
+        final cached = _product('p1', price: 90);
+        final latest = _product('p1', price: 120);
+        final cache = _MemoryProductCache();
+        await cache.cacheProduct(cached);
+        final repository = ProductRepositoryImpl(
+          remoteDataSource: _SuccessfulProductRemoteDataSource(latest),
+          localDataSource: cache,
+        );
+
+        final details = await repository.fetchProductDetails('p1');
+
+        expect(details.product.price, 120);
+      },
+    );
+
     test('loads bundled product details when the API is unreachable', () async {
       final repository = ProductRepositoryImpl(
         remoteDataSource: _FailingProductRemoteDataSource(
@@ -95,8 +116,15 @@ void main() {
     );
 
     await tester.pumpWidget(
-      ChangeNotifierProvider<ProductProvider>.value(
-        value: provider,
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>(create: (_) => AuthProvider()),
+          ChangeNotifierProvider<WishlistProvider>(
+            create: (_) =>
+                WishlistProvider(repository: WishlistRepositoryImpl()),
+          ),
+          ChangeNotifierProvider<ProductProvider>.value(value: provider),
+        ],
         child: MaterialApp(
           theme: ThemeData.dark(),
           home: const ProductDetailScreen(productId: 'pdf-p01'),
@@ -145,6 +173,25 @@ class _FailingProductRemoteDataSource extends ProductRemoteDataSource {
       <ProductModel>[];
 }
 
+class _SuccessfulProductRemoteDataSource extends ProductRemoteDataSource {
+  _SuccessfulProductRemoteDataSource(this.product);
+
+  final ProductModel product;
+
+  @override
+  Future<ProductDetailModel> fetchProductDetails(String id) async =>
+      ProductDetailModel(
+        product: product,
+        variants: product.variants,
+        specifications: const [],
+        reviews: product.reviews,
+        sellerName: product.sellerName,
+        deliveryMessage: 'Free delivery available',
+        offers: product.offers,
+        images: product.images,
+      );
+}
+
 class _MemoryProductCache extends ProductLocalDataSource {
   final Map<String, ProductModel> _products = <String, ProductModel>{};
 
@@ -156,3 +203,14 @@ class _MemoryProductCache extends ProductLocalDataSource {
     _products[product.id] = product;
   }
 }
+
+ProductModel _product(String id, {required double price}) => ProductModel(
+  id: id,
+  name: 'Test product',
+  description: 'Test product description',
+  price: price,
+  compareAtPrice: price,
+  category: 'Test',
+  brand: 'Filnera',
+  imageUrl: 'https://example.test/product.png',
+);

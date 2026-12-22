@@ -11,3 +11,4 @@ export 'presentation/screens/wishlist_comparison_screen.dart';
 export 'presentation/widgets/wishlist_item_card_widget.dart';
 export 'presentation/widgets/empty_wishlist_widget.dart';
 export 'presentation/widgets/wishlist_actions_widget.dart';
+export 'presentation/widgets/wishlist_toggle_button.dart';

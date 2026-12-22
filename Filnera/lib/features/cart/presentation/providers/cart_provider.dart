@@ -1,34 +1,53 @@
-import 'dart:math' as math;
-
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../data/models/cart_item_model.dart';
 import '../../data/models/cart_model.dart';
-import '../../data/models/coupon_model.dart';
 import '../../data/repositories/cart_repository_impl.dart';
+import '../../../checkout/data/models/coupon_model.dart';
+import '../../../checkout/data/repositories/coupon_repository.dart';
 
 class CartProvider extends ChangeNotifier {
-  CartProvider({CartRepository? repository})
-    : _repository = repository ?? CartRepositoryImpl();
+  CartProvider({
+    CartRepository? repository,
+    CouponRepository? couponRepository,
+  }) : _repository = repository ?? CartRepositoryImpl(),
+       _couponRepository = couponRepository ?? CouponRepository();
 
   final CartRepository _repository;
+  final CouponRepository _couponRepository;
 
   bool _isLoading = false;
+  bool _isApplyingCoupon = false;
   String? _error;
+  String? _couponError;
   CartModel _cart = CartModel.empty();
-  List<CouponModel> _availableCoupons = const <CouponModel>[];
+  CouponModel? _appliedCoupon;
+  double _appliedDiscount = 0;
+  CouponModel? _checkoutCoupon;
+  double _checkoutDiscount = 0;
+  double? _checkoutCouponSubtotal;
   int _cartRevision = 0;
 
   bool get isLoading => _isLoading;
+  bool get isApplyingCoupon => _isApplyingCoupon;
   String? get error => _error;
+  String? get couponError => _couponError;
   CartModel get cart => _cart;
-  List<CouponModel> get availableCoupons => _availableCoupons;
+  CouponModel? get appliedCoupon => _appliedCoupon;
+  double get appliedDiscount => _appliedDiscount;
+
+  CouponModel? checkoutCouponFor(double subtotal) =>
+      _checkoutCouponSubtotal == subtotal ? _checkoutCoupon : null;
+
+  double checkoutDiscountFor(double subtotal) =>
+      _checkoutCouponSubtotal == subtotal ? _checkoutDiscount : 0;
 
   double get subtotal => _cart.subtotal;
   double get deliveryFee => _cart.deliveryFee;
   double get discount => _cart.discount;
   double get total => _cart.total;
+  double get finalPrice => _cart.total;
 
   Future<void> fetchCart(String userId) async {
     final revision = _cartRevision;
@@ -38,11 +57,14 @@ class CartProvider extends ChangeNotifier {
 
     try {
       final fetchedCart = await _repository.fetchCart(userId);
-      if (revision == _cartRevision) _cart = fetchedCart;
-      _availableCoupons = await _repository.fetchCoupons();
+      if (revision == _cartRevision) {
+        _cart = fetchedCart;
+        _clearCouponFields();
+      }
     } catch (e) {
       _error = e.toString();
       _cart = CartModel.empty();
+      _clearCouponFields();
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -51,6 +73,8 @@ class CartProvider extends ChangeNotifier {
 
   Future<void> addItem(CartItemModel item) async {
     final previousCart = _cart;
+    final previousCoupon = _appliedCoupon;
+    final previousDiscount = _appliedDiscount;
     final currentItems = List<CartItemModel>.from(_cart.items);
     final index = currentItems.indexWhere(
       (entry) =>
@@ -66,10 +90,20 @@ class CartProvider extends ChangeNotifier {
       currentItems.add(item);
     }
 
-    _cart = _cart.copyWith(items: currentItems);
+    _cart = _cart.copyWith(
+      items: currentItems,
+      couponCode: '',
+      discount: 0,
+    );
+    _clearCouponFields();
     notifyListeners();
 
-    await updateCart(_cart, rollbackCart: previousCart);
+    await updateCart(
+      _cart,
+      rollbackCart: previousCart,
+      rollbackCoupon: previousCoupon,
+      rollbackDiscount: previousDiscount,
+    );
   }
 
   Future<void> updateQuantity(String productId, {required int quantity}) async {
@@ -86,10 +120,22 @@ class CartProvider extends ChangeNotifier {
     if (index == -1) return;
 
     currentItems[index] = currentItems[index].copyWith(quantity: quantity);
-    _cart = _cart.copyWith(items: currentItems);
+    final previousCoupon = _appliedCoupon;
+    final previousDiscount = _appliedDiscount;
+    _cart = _cart.copyWith(
+      items: currentItems,
+      couponCode: '',
+      discount: 0,
+    );
+    _clearCouponFields();
     notifyListeners();
 
-    await updateCart(_cart, rollbackCart: previousCart);
+    await updateCart(
+      _cart,
+      rollbackCart: previousCart,
+      rollbackCoupon: previousCoupon,
+      rollbackDiscount: previousDiscount,
+    );
   }
 
   Future<void> removeItem(String productId) async {
@@ -97,71 +143,114 @@ class CartProvider extends ChangeNotifier {
     final currentItems = _cart.items
         .where((item) => item.productId != productId)
         .toList();
-    _cart = _cart.copyWith(items: currentItems);
+    final previousCoupon = _appliedCoupon;
+    final previousDiscount = _appliedDiscount;
+    _cart = _cart.copyWith(
+      items: currentItems,
+      couponCode: '',
+      discount: 0,
+    );
+    _clearCouponFields();
     notifyListeners();
 
-    await updateCart(_cart, rollbackCart: previousCart);
+    await updateCart(
+      _cart,
+      rollbackCart: previousCart,
+      rollbackCoupon: previousCoupon,
+      rollbackDiscount: previousDiscount,
+    );
   }
 
   Future<void> clearCart() async {
     final previousCart = _cart;
     _cart = CartModel.empty();
     _error = null;
+    final previousCoupon = _appliedCoupon;
+    final previousDiscount = _appliedDiscount;
+    _clearCouponFields();
     notifyListeners();
-    await updateCart(_cart, rollbackCart: previousCart);
+    await updateCart(
+      _cart,
+      rollbackCart: previousCart,
+      rollbackCoupon: previousCoupon,
+      rollbackDiscount: previousDiscount,
+    );
   }
 
   void resetLocal() {
     _cartRevision++;
     _cart = CartModel.empty();
-    _availableCoupons = const <CouponModel>[];
+    _clearCouponFields();
     _error = null;
     _isLoading = false;
+    _isApplyingCoupon = false;
+    _couponError = null;
+    _clearCheckoutCoupon();
     notifyListeners();
   }
 
-  Future<void> applyCoupon(String code) async {
+  Future<void> applyCoupon(String code, {double? cartTotal}) async {
     final normalized = code.trim().toUpperCase();
     if (normalized.isEmpty) {
-      _error = 'Enter a coupon code';
+      _couponError = 'Enter a coupon code.';
+      notifyListeners();
+      return;
+    }
+    if (_isApplyingCoupon) return;
+    final amount = cartTotal ?? _cart.subtotal;
+    if (amount <= 0) {
+      _couponError = 'Add items to your cart before applying a coupon.';
       notifyListeners();
       return;
     }
 
-    final match = _availableCoupons.firstWhere(
-      (coupon) => coupon.code == normalized,
-      orElse: () => CouponModel.empty(),
-    );
-
-    if (match.code.isEmpty) {
-      _error = 'Invalid or expired coupon';
-      notifyListeners();
-      return;
-    }
-
-    final newDiscount = match.type == 'percent'
-        ? math.min(
-            _cart.subtotal * (match.discount / 100),
-            _cart.subtotal * 0.5,
-          )
-        : match.discount.toDouble();
-
-    final previousCart = _cart;
-    _cart = _cart.copyWith(couponCode: normalized, discount: newDiscount);
-    _error = null;
+    _isApplyingCoupon = true;
+    _couponError = null;
     notifyListeners();
-
-    await updateCart(_cart, rollbackCart: previousCart);
+    try {
+      final coupon = await _couponRepository.validateCoupon(normalized, amount);
+      if (cartTotal == null) {
+        _appliedCoupon = coupon;
+        _appliedDiscount =
+            coupon.discountAmount ?? coupon.calculateDiscount(amount);
+        _cart = _cart.copyWith(
+          couponCode: coupon.code,
+          discount: _appliedDiscount,
+        );
+      } else {
+        _checkoutCoupon = coupon;
+        _checkoutDiscount =
+            coupon.discountAmount ?? coupon.calculateDiscount(amount);
+        _checkoutCouponSubtotal = amount;
+      }
+    } catch (error) {
+      _couponError = error is CouponValidationException
+          ? error.message
+          : 'Could not apply this coupon. Please try again.';
+    } finally {
+      _isApplyingCoupon = false;
+      notifyListeners();
+    }
   }
 
   Future<void> removeCoupon() async {
-    final previousCart = _cart;
     _cart = _cart.copyWith(couponCode: '', discount: 0);
+    _clearCouponFields();
     notifyListeners();
-    await updateCart(_cart, rollbackCart: previousCart);
   }
 
-  Future<void> updateCart(CartModel cart, {CartModel? rollbackCart}) async {
+  void removeCheckoutCoupon() {
+    _clearCheckoutCoupon();
+    _couponError = null;
+    notifyListeners();
+  }
+
+  Future<void> updateCart(
+    CartModel cart, {
+    CartModel? rollbackCart,
+    CouponModel? rollbackCoupon,
+    double rollbackDiscount = 0,
+  }) async {
     final revision = ++_cartRevision;
     _isLoading = true;
     _error = null;
@@ -173,7 +262,11 @@ class CartProvider extends ChangeNotifier {
     } catch (error) {
       if (revision == _cartRevision) {
         _error = _cartErrorMessage(error);
-        if (rollbackCart != null) _cart = rollbackCart;
+        if (rollbackCart != null) {
+          _cart = rollbackCart;
+          _appliedCoupon = rollbackCoupon;
+          _appliedDiscount = rollbackDiscount;
+        }
       }
     } finally {
       _isLoading = false;
@@ -203,6 +296,19 @@ class CartProvider extends ChangeNotifier {
 
   void clearError() {
     _error = null;
+    _couponError = null;
     notifyListeners();
+  }
+
+  void _clearCouponFields() {
+    _appliedCoupon = null;
+    _appliedDiscount = 0;
+    _couponError = null;
+  }
+
+  void _clearCheckoutCoupon() {
+    _checkoutCoupon = null;
+    _checkoutDiscount = 0;
+    _checkoutCouponSubtotal = null;
   }
 }

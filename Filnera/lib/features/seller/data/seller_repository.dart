@@ -30,6 +30,9 @@ class SellerRepository {
     required String shopName,
     required String phone,
     String description = '',
+    String gstNumber = '',
+    String returnPolicy = '',
+    String pickupAddress = '',
   }) async {
     final response = await _apiClient.post(
       '/sellers/register',
@@ -38,6 +41,9 @@ class SellerRepository {
         'shopName': shopName,
         'phone': phone,
         'description': description,
+        'gstNumber': gstNumber,
+        'returnPolicy': returnPolicy,
+        'pickupAddress': pickupAddress,
       },
     );
     return SellerProfile.fromJson(_item(response.data));
@@ -48,6 +54,9 @@ class SellerRepository {
     required String shopName,
     required String phone,
     String description = '',
+    String gstNumber = '',
+    String returnPolicy = '',
+    String pickupAddress = '',
   }) async {
     final response = await _apiClient.patch(
       '/sellers/profile',
@@ -56,6 +65,9 @@ class SellerRepository {
         'shopName': shopName,
         'phone': phone,
         'description': description,
+        'gstNumber': gstNumber,
+        'returnPolicy': returnPolicy,
+        'pickupAddress': pickupAddress,
       },
     );
     return SellerProfile.fromJson(_item(response.data));
@@ -72,9 +84,10 @@ class SellerRepository {
 
   Future<List<SellerProduct>> getProducts() async {
     final response = await _apiClient.get('/sellers/products');
-    return _list(_data(response.data)['items'], 'seller products')
-        .map(SellerProduct.fromJson)
-        .toList();
+    return _list(
+      _data(response.data)['items'],
+      'seller products',
+    ).map(SellerProduct.fromJson).toList();
   }
 
   Future<SellerProduct> createProduct(Map<String, dynamic> product) async {
@@ -99,9 +112,21 @@ class SellerRepository {
 
   Future<List<SellerOrder>> getOrders() async {
     final response = await _apiClient.get('/sellers/orders');
-    return _list(_data(response.data)['items'], 'seller orders')
-        .map(SellerOrder.fromJson)
-        .toList();
+    return _list(
+      _data(response.data)['items'],
+      'seller orders',
+    ).map(SellerOrder.fromJson).toList();
+  }
+
+  Future<void> updateOrderStatus(
+    String orderId, {
+    required String status,
+    String trackingCode = '',
+  }) async {
+    await _apiClient.patch(
+      '/sellers/orders/$orderId/status',
+      data: {'status': status, 'trackingCode': trackingCode},
+    );
   }
 
   Future<String> uploadProductImage(XFile file) async {

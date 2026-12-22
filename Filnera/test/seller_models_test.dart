@@ -13,11 +13,39 @@ void main() {
       'compareAtPrice': 30,
       'stock': 7,
       'isActive': true,
+      'brand': 'Filnera Home',
+      'images': [
+        'https://storage.example.com/lamp.jpg',
+        'https://storage.example.com/lamp-side.jpg',
+      ],
+      'variants': [
+        {'size': 'M', 'color': 'Black', 'price': 27, 'stock': 3},
+      ],
     });
 
     expect(product.id, 'product-1');
     expect(product.compareAtPrice, 30);
     expect(product.toJson()['stock'], 7);
+    expect(product.brand, 'Filnera Home');
+    expect(product.images, hasLength(2));
+    expect(product.variants.single['color'], 'Black');
+  });
+
+  test('seller profile includes the saved settings fields', () {
+    final profile = SellerProfile.fromJson({
+      'id': 'seller-1',
+      'displayName': 'Shop owner',
+      'shopName': 'Filnera Home',
+      'phone': '+911234567890',
+      'description': 'Home goods',
+      'gstNumber': 'GST-123',
+      'returnPolicy': 'Returns accepted within 7 days.',
+      'pickupAddress': 'Bengaluru',
+    });
+
+    expect(profile.gstNumber, 'GST-123');
+    expect(profile.returnPolicy, 'Returns accepted within 7 days.');
+    expect(profile.pickupAddress, 'Bengaluru');
   });
 
   test(

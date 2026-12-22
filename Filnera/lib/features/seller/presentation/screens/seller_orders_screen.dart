@@ -15,6 +15,7 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
   List<SellerOrder> _orders = const [];
   bool _isLoading = true;
   String? _error;
+  final Set<String> _updatingOrderIds = {};
 
   @override
   void initState() {
@@ -57,20 +58,133 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
               ],
             ),
           )
-        : _orders.isEmpty
-        ? const Center(
-            child: Text('Orders with your products will appear here.'),
-          )
-        : RefreshIndicator(
-            onRefresh: _load,
-            child: ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: _orders.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (context, index) => _orderCard(_orders[index]),
+        : DefaultTabController(
+            length: 5,
+            child: Column(
+              children: [
+                const TabBar(
+                  isScrollable: true,
+                  tabs: [
+                    Tab(text: 'New'),
+                    Tab(text: 'Packed'),
+                    Tab(text: 'Shipped'),
+                    Tab(text: 'Delivered'),
+                    Tab(text: 'Cancelled'),
+                  ],
+                ),
+                Expanded(
+                  child: TabBarView(
+                    children: List.generate(5, (tabIndex) {
+                      final orders = _ordersForTab(tabIndex);
+                      if (orders.isEmpty) {
+                        return RefreshIndicator(
+                          onRefresh: _load,
+                          child: ListView(
+                            children: const [
+                              SizedBox(height: 140),
+                              Center(
+                                child: Text('No orders in this category.'),
+                              ),
+                            ],
+                          ),
+                        );
+                      }
+                      return RefreshIndicator(
+                        onRefresh: _load,
+                        child: ListView.separated(
+                          padding: const EdgeInsets.all(16),
+                          itemCount: orders.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, index) =>
+                              _orderCard(orders[index]),
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+              ],
             ),
           ),
   );
+
+  List<SellerOrder> _ordersForTab(int index) {
+    final statuses = switch (index) {
+      0 => const {'confirmed', 'processing'},
+      1 => const {'packed'},
+      2 => const {'shipped', 'out_for_delivery'},
+      3 => const {'delivered'},
+      _ => const {'cancelled'},
+    };
+    return _orders.where((order) => statuses.contains(order.status)).toList();
+  }
+
+  Future<void> _changeStatus(
+    SellerOrder order, {
+    required String status,
+    String trackingCode = '',
+  }) async {
+    setState(() => _updatingOrderIds.add(order.id));
+    try {
+      await _repository.updateOrderStatus(
+        order.id,
+        status: status,
+        trackingCode: trackingCode,
+      );
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Order marked ${status.replaceAll('_', ' ')}.'),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Order could not be updated: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _updatingOrderIds.remove(order.id));
+    }
+  }
+
+  Future<void> _shipOrder(SellerOrder order) async {
+    final controller = TextEditingController();
+    final trackingCode = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Carrier tracking ID'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 80,
+          decoration: const InputDecoration(
+            labelText: 'Tracking ID',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final value = controller.text.trim();
+              if (value.isNotEmpty) Navigator.pop(context, value);
+            },
+            child: const Text('Ship order'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (trackingCode != null && trackingCode.isNotEmpty) {
+      await _changeStatus(order, status: 'shipped', trackingCode: trackingCode);
+    }
+  }
 
   Widget _orderCard(SellerOrder order) => Card(
     child: Padding(
@@ -109,7 +223,7 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
               ),
             ),
           Text(
-            'Customer: ${order.buyerName}',
+            'Customer: ${_maskedName(order.buyerName)}',
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
           if (order.deliveryAddress.isNotEmpty)
@@ -119,13 +233,50 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
             'Your items: ₹${order.total.toStringAsFixed(2)}',
             style: const TextStyle(fontWeight: FontWeight.w800),
           ),
-          const SizedBox(height: 6),
-          const Text(
-            'Order status is managed by Filnera support at this time.',
-            style: TextStyle(color: Colors.grey, fontSize: 12),
-          ),
+          if (order.statusHistory.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                order.statusHistory.last['message']?.toString() ?? '',
+                style: const TextStyle(color: Colors.grey, fontSize: 12),
+              ),
+            ),
+          if (order.status == 'confirmed' || order.status == 'processing')
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton(
+                onPressed: _updatingOrderIds.contains(order.id)
+                    ? null
+                    : () => _changeStatus(order, status: 'packed'),
+                child: Text(
+                  _updatingOrderIds.contains(order.id)
+                      ? 'Updating...'
+                      : 'Pack order',
+                ),
+              ),
+            )
+          else if (order.status == 'packed')
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton(
+                onPressed: _updatingOrderIds.contains(order.id)
+                    ? null
+                    : () => _shipOrder(order),
+                child: Text(
+                  _updatingOrderIds.contains(order.id)
+                      ? 'Updating...'
+                      : 'Ship order',
+                ),
+              ),
+            ),
         ],
       ),
     ),
   );
+
+  String _maskedName(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed == 'Customer') return 'Customer';
+    return '${trimmed.substring(0, 1)}***';
+  }
 }

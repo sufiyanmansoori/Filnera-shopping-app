@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/cart_provider.dart';
 import '../widgets/cart_summary_widget.dart';
+import '../widgets/coupon_input_widget.dart';
 import '../widgets/empty_cart_widget.dart';
 
 class CartScreen extends StatelessWidget {
@@ -220,36 +221,12 @@ class CartScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Card(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.local_offer_rounded,
-                          color: Colors.orange,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: provider.cart.couponCode.isEmpty
-                              ? const Text('Apply coupon to unlock savings')
-                              : Text(
-                                  'Coupon applied: ${provider.cart.couponCode}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                        ),
-                        TextButton(
-                          onPressed: () => provider.applyCoupon('WELCOME10'),
-                          child: const Text('Apply'),
-                        ),
-                      ],
-                    ),
-                  ),
+                CouponInputWidget(
+                  onApply: provider.applyCoupon,
+                  onRemove: provider.removeCoupon,
+                  isLoading: provider.isApplyingCoupon,
+                  appliedCode: provider.appliedCoupon?.code,
+                  error: provider.couponError,
                 ),
                 const SizedBox(height: 12),
                 CartSummaryWidget(cart: provider.cart),

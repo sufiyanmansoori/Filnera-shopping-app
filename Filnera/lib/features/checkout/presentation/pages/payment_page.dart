@@ -58,14 +58,17 @@ class _PaymentPageState extends State<PaymentPage> {
 
   @override
   Widget build(BuildContext context) {
-    final cart = context.watch<CartProvider>().cart;
+    final cartProvider = context.watch<CartProvider>();
+    final cart = cartProvider.cart;
     final buyNowItem = widget.buyNow ? CheckoutIntentStore.buyNowItem : null;
     final items = widget.buyNow
         ? (buyNowItem == null ? const [] : [buyNowItem])
         : cart.items;
     final hasItems = items.isNotEmpty;
     final subtotal = widget.buyNow ? buyNowItem?.subtotal ?? 0 : cart.subtotal;
-    const discount = 0.0;
+    final discount = widget.buyNow
+        ? cartProvider.checkoutDiscountFor(subtotal)
+        : cart.discount;
     const deliveryFee = 0.0;
     final total = subtotal - discount + deliveryFee;
 
@@ -468,6 +471,10 @@ class _PaymentPageState extends State<PaymentPage> {
     final cart = cartProvider.cart;
     final buyNowItem = widget.buyNow ? CheckoutIntentStore.buyNowItem : null;
     final items = buyNowItem == null ? cart.items : [buyNowItem];
+    final subtotal = widget.buyNow ? buyNowItem?.subtotal ?? 0 : cart.subtotal;
+    final couponCode = widget.buyNow
+        ? cartProvider.checkoutCouponFor(subtotal)?.code
+        : cartProvider.appliedCoupon?.code;
     if (items.isEmpty) {
       _message('Your cart is empty.');
       return;
@@ -481,8 +488,13 @@ class _PaymentPageState extends State<PaymentPage> {
         paymentMethod: 'cod',
         buyNow: widget.buyNow,
         smsOptIn: _smsUpdatesEnabled,
+        couponCode: couponCode,
       );
-      if (!widget.buyNow) cartProvider.resetLocal();
+      if (widget.buyNow) {
+        cartProvider.removeCheckoutCoupon();
+      } else {
+        cartProvider.resetLocal();
+      }
       CheckoutIntentStore.clear();
       if (mounted) {
         context.go(
@@ -527,6 +539,10 @@ class _PaymentPageState extends State<PaymentPage> {
     final cart = cartProvider.cart;
     final buyNowItem = widget.buyNow ? CheckoutIntentStore.buyNowItem : null;
     final items = buyNowItem == null ? cart.items : [buyNowItem];
+    final subtotal = widget.buyNow ? buyNowItem?.subtotal ?? 0 : cart.subtotal;
+    final couponCode = widget.buyNow
+        ? cartProvider.checkoutCouponFor(subtotal)?.code
+        : cartProvider.appliedCoupon?.code;
     if (items.isEmpty) {
       _message('Your cart is empty.');
       return;
@@ -539,6 +555,7 @@ class _PaymentPageState extends State<PaymentPage> {
         shippingAddress: address.toJson(),
         buyNow: widget.buyNow,
         smsOptIn: _smsUpdatesEnabled,
+        couponCode: couponCode,
       );
       final checkoutUri = Uri.tryParse(session.checkoutUrl);
       if (checkoutUri == null ||
@@ -556,6 +573,7 @@ class _PaymentPageState extends State<PaymentPage> {
       if (!launched) {
         throw StateError('Could not open Stripe checkout in this browser.');
       }
+      if (widget.buyNow) cartProvider.removeCheckoutCoupon();
     } on DioException catch (error) {
       if (mounted) _message(_apiErrorMessage(error));
     } on FormatException catch (error) {

@@ -18,24 +18,35 @@ class WishlistItemModel {
   final double rating;
 
   factory WishlistItemModel.fromJson(Map<String, dynamic> json) {
+    final productId =
+        (json['productId'] ?? json['product_id'] ?? json['id'] ?? json['_id'])
+            ?.toString() ??
+        '';
     return WishlistItemModel(
-      id: json['id']?.toString() ?? '',
-      productId:
-          json['productId']?.toString() ?? json['product_id']?.toString() ?? '',
+      id: (json['wishlistItemId'] ?? json['id'] ?? productId).toString(),
+      productId: productId,
       productName:
           json['productName']?.toString() ??
+          json['product_name']?.toString() ??
           json['name']?.toString() ??
           'Product',
       productImage:
           json['productImage']?.toString() ??
+          json['product_image']?.toString() ??
+          json['image_url']?.toString() ??
           json['imageUrl']?.toString() ??
           '',
-      price: (json['price'] is num) ? (json['price'] as num).toDouble() : 0.0,
+      price: _number(json['price']),
       category: json['category']?.toString() ?? '',
-      rating: (json['rating'] is num)
-          ? (json['rating'] as num).toDouble()
-          : 0.0,
+      rating: _number(
+        json['avgRating'] ?? json['avg_rating'] ?? json['rating'],
+      ),
     );
+  }
+
+  static double _number(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString() ?? '') ?? 0;
   }
 
   Map<String, dynamic> toJson() => {

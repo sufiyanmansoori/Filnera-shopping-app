@@ -3,9 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/models/coupon_model.dart';
 
 class CouponSuggestionWidget extends StatelessWidget {
-  const CouponSuggestionWidget({super.key, required this.coupon});
+  const CouponSuggestionWidget({
+    super.key,
+    required this.coupon,
+    required this.onApply,
+  });
 
   final CouponModel coupon;
+  final VoidCallback onApply;
 
   @override
   Widget build(BuildContext context) {
@@ -15,7 +20,7 @@ class CouponSuggestionWidget extends StatelessWidget {
         title: Text(coupon.code),
         subtitle: Text(coupon.description),
         trailing: FilledButton.tonal(
-          onPressed: () {},
+          onPressed: onApply,
           child: const Text('Apply'),
         ),
       ),

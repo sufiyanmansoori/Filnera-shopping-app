@@ -7,6 +7,7 @@ import '../../../../core/utils/formatters.dart';
 import '../../../../data/mock/mock_products.dart';
 import '../../../address/data/address_store.dart';
 import '../../../shop/shop_store.dart';
+import '../../../wishlist/presentation/widgets/wishlist_toggle_button.dart';
 
 class CartPage extends StatefulWidget {
   const CartPage({super.key});
@@ -242,9 +243,10 @@ class _CartPageState extends State<CartPage> {
                     icon: const Icon(Icons.add_circle_outline),
                   ),
                 ],
-                TextButton(
-                  onPressed: () => ShopStore.toggleWishlist(product.id),
-                  child: const Text('Move to Wishlist'),
+                WishlistToggleButton(
+                  productId: product.id,
+                  label: 'Move to Wishlist',
+                  onAdded: () => ShopStore.removeFromCart(product.id),
                 ),
                 TextButton(
                   onPressed: () => _message('Similar products opened'),

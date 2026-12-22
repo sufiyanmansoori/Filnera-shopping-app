@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../lib.dart';
+import '../../../products/data/models/product_model.dart';
 
 /// Production-oriented state provider for the wishlist feature.
 ///
@@ -40,9 +41,9 @@ import '../../lib.dart';
 /// }
 /// ```
 class WishlistProvider extends ChangeNotifier {
-  WishlistProvider({required this._repository});
+  WishlistProvider({required this.repository});
 
-  final WishlistRepository _repository;
+  final WishlistRepository repository;
 
   // ---------------------------------------------------------------------------
   // Private state
@@ -221,7 +222,7 @@ class WishlistProvider extends ChangeNotifier {
     _safeNotify();
 
     try {
-      final result = await _repository.fetchWishlist(normalizedUserId);
+      final result = await repository.fetchWishlist(normalizedUserId);
 
       if (_disposed) {
         return;
@@ -283,7 +284,7 @@ class WishlistProvider extends ChangeNotifier {
     _safeNotify();
 
     try {
-      final result = await _repository.fetchWishlist(userId);
+      final result = await repository.fetchWishlist(userId);
 
       if (_disposed) {
         return;
@@ -351,7 +352,7 @@ class WishlistProvider extends ChangeNotifier {
     _beginMutation(normalizedProductId, adding: true);
 
     try {
-      await _repository.addToWishlist(normalizedUserId, normalizedProductId);
+      await repository.addToWishlist(normalizedUserId, normalizedProductId);
 
       if (_disposed) {
         return false;
@@ -362,7 +363,7 @@ class WishlistProvider extends ChangeNotifier {
       _removeLocalItem(normalizedProductId);
 
       // Server response remains authoritative.
-      final refreshed = await _repository.fetchWishlist(normalizedUserId);
+      final refreshed = await repository.fetchWishlist(normalizedUserId);
 
       if (_disposed) {
         return false;
@@ -410,7 +411,7 @@ class WishlistProvider extends ChangeNotifier {
     _beginMutation(normalizedProductId, removing: true);
 
     try {
-      await _repository.removeFromWishlist(
+      await repository.removeFromWishlist(
         normalizedUserId,
         normalizedProductId,
       );
@@ -423,7 +424,7 @@ class WishlistProvider extends ChangeNotifier {
 
       _removeLocalItem(normalizedProductId);
 
-      final refreshed = await _repository.fetchWishlist(normalizedUserId);
+      final refreshed = await repository.fetchWishlist(normalizedUserId);
 
       if (_disposed) {
         return false;
@@ -455,18 +456,86 @@ class WishlistProvider extends ChangeNotifier {
   Future<bool> toggleWishlist({
     required String userId,
     required String productId,
+    ProductModel? product,
   }) async {
+    final normalizedUserId = userId.trim();
     final normalizedProductId = productId.trim();
 
-    if (normalizedProductId.isEmpty) {
+    if (!_validateIdentifiers(normalizedUserId, normalizedProductId)) {
       return false;
     }
 
-    if (contains(normalizedProductId)) {
-      return removeFromWishlist(userId, normalizedProductId);
+    if (_mutatingProductIds.contains(normalizedProductId)) {
+      return false;
     }
 
-    return addToWishlist(userId, normalizedProductId);
+    final wasSaved = contains(normalizedProductId);
+    final previousWishlist = _wishlist;
+    final updatedItems = wasSaved
+        ? _wishlist.items
+              .where((item) => _extractProductId(item) != normalizedProductId)
+              .toList(growable: false)
+        : [
+            ..._wishlist.items,
+            WishlistItemModel(
+              id: normalizedProductId,
+              productId: normalizedProductId,
+              productName: product?.name ?? 'Product',
+              productImage: product?.imageUrl ?? '',
+              price: product?.price ?? 0,
+              category: product?.category ?? '',
+              rating: product?.rating ?? 0,
+            ),
+          ];
+
+    _activeUserId = normalizedUserId;
+    _wishlist = _copyWishlistWithItems(updatedItems);
+    _beginMutation(
+      normalizedProductId,
+      adding: !wasSaved,
+      removing: wasSaved,
+    );
+
+    try {
+      if (wasSaved) {
+        await repository.removeFromWishlist(
+          normalizedUserId,
+          normalizedProductId,
+        );
+      } else {
+        await repository.addToWishlist(
+          normalizedUserId,
+          normalizedProductId,
+        );
+      }
+
+      if (_disposed) return false;
+
+      try {
+        final refreshed = await repository.fetchWishlist(normalizedUserId);
+        if (_disposed) return false;
+        _wishlist = _sanitizeWishlist(refreshed);
+        _lastSuccessfulFetch = DateTime.now();
+        _error = null;
+      } catch (error) {
+        // Keep the successful mutation visible if only the refresh failed.
+        _setError(error);
+      }
+
+      return true;
+    } catch (error) {
+      if (!_disposed) {
+        _wishlist = previousWishlist;
+        _setError(error);
+      }
+      return false;
+    } finally {
+      _endMutation(
+        normalizedProductId,
+        adding: !wasSaved,
+        removing: wasSaved,
+      );
+    }
   }
 
   // ---------------------------------------------------------------------------

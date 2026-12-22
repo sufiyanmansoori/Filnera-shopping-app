@@ -14,12 +14,23 @@ jest.mock('../../../src/models/User.model', () => ({
 }));
 jest.mock('../../../src/services/supabase/order-store.service', () => ({
   getSellerOrders: jest.fn(),
+  UUID_PATTERN: /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+}));
+jest.mock('../../../src/services/supabase/seller-wallet-store.service', () => ({
+  getTransactions: jest.fn(),
+  getBalanceSummary: jest.fn(),
+}));
+jest.mock('../../../src/services/order/order.service', () => ({
+  getOrderById: jest.fn(),
+  updateOrderStatus: jest.fn(),
 }));
 
 const Seller = require('../../../src/models/Seller.model');
 const Product = require('../../../src/models/Product.model');
 const User = require('../../../src/models/User.model');
 const orderStore = require('../../../src/services/supabase/order-store.service');
+const sellerWalletStore = require('../../../src/services/supabase/seller-wallet-store.service');
+const orderService = require('../../../src/services/order/order.service');
 const sellerService = require('../../../src/services/seller/seller.service');
 
 const seller = {
@@ -148,6 +159,27 @@ describe('seller service', () => {
     ).toThrow(expect.objectContaining({ statusCode: 400 }));
   });
 
+  test('validates multiple secure product images and variant data', () => {
+    const result = sellerService.validateProductInput({
+      ...productInput,
+      imageUrl: '',
+      images: ['https://images.example.com/front.jpg', 'https://images.example.com/side.jpg'],
+      variants: [{ size: 'M', color: 'Blue', stock: 3 }],
+    });
+
+    expect(result.imageUrl).toBe('https://images.example.com/front.jpg');
+    expect(result.images).toHaveLength(2);
+    expect(result.variants[0]).toEqual(
+      expect.objectContaining({ size: 'M', color: 'Blue', stock: 3, price: 25 })
+    );
+    expect(() =>
+      sellerService.validateProductInput({
+        ...productInput,
+        images: ['http://images.example.com/front.jpg'],
+      })
+    ).toThrow(expect.objectContaining({ statusCode: 400 }));
+  });
+
   test("returns only this seller's order items and calculates their subtotal", async () => {
     Seller.findOne.mockResolvedValue(seller);
     orderStore.getSellerOrders.mockResolvedValue([
@@ -200,5 +232,117 @@ describe('seller service', () => {
     expect(sellerOrder.trackingCode).toBe('TRK-TEST-001');
     expect(sellerOrder).not.toHaveProperty('contact_email');
     expect(sellerOrder).not.toHaveProperty('notifications');
+  });
+
+  test('allows seller status changes only for orders made entirely from their shop', async () => {
+    Seller.findOne.mockResolvedValue(seller);
+    orderService.getOrderById.mockResolvedValue({
+      id: 'f0a80123-4567-489a-9abc-123456789abc',
+      status: 'confirmed',
+      items: [{ sellerId: seller._id }],
+    });
+    orderService.updateOrderStatus.mockResolvedValue({ status: 'packed' });
+
+    await sellerService.updateOrderStatus('owner-1', 'f0a80123-4567-489a-9abc-123456789abc', {
+      status: 'packed',
+    });
+
+    expect(orderService.updateOrderStatus).toHaveBeenCalledWith(
+      'f0a80123-4567-489a-9abc-123456789abc',
+      'packed',
+      { message: 'Packed by seller.' }
+    );
+  });
+
+  test('rejects seller status changes for mixed-seller orders', async () => {
+    Seller.findOne.mockResolvedValue(seller);
+    orderService.getOrderById.mockResolvedValue({
+      status: 'confirmed',
+      items: [{ sellerId: seller._id }, { sellerId: 'another-seller' }],
+    });
+
+    await expect(
+      sellerService.updateOrderStatus('owner-1', 'f0a80123-4567-489a-9abc-123456789abc', {
+        status: 'packed',
+      })
+    ).rejects.toEqual(expect.objectContaining({ statusCode: 409 }));
+    expect(orderService.updateOrderStatus).not.toHaveBeenCalled();
+  });
+
+  test('requires a carrier tracking ID before an order can be shipped', async () => {
+    await expect(
+      sellerService.updateOrderStatus('owner-1', 'f0a80123-4567-489a-9abc-123456789abc', {
+        status: 'shipped',
+      })
+    ).rejects.toEqual(expect.objectContaining({ statusCode: 400 }));
+    expect(Seller.findOne).not.toHaveBeenCalled();
+  });
+
+  test('does not allow a seller to skip the packed state before shipping', async () => {
+    Seller.findOne.mockResolvedValue(seller);
+    orderService.getOrderById.mockResolvedValue({
+      status: 'confirmed',
+      items: [{ sellerId: seller._id }],
+    });
+
+    await expect(
+      sellerService.updateOrderStatus('owner-1', 'f0a80123-4567-489a-9abc-123456789abc', {
+        status: 'shipped',
+        trackingCode: 'CARRIER-1',
+      })
+    ).rejects.toEqual(expect.objectContaining({ statusCode: 409 }));
+    expect(orderService.updateOrderStatus).not.toHaveBeenCalled();
+  });
+
+  test('returns only the authenticated seller wallet summary and transactions', async () => {
+    Seller.findOne.mockResolvedValue(seller);
+    User.findById.mockResolvedValue({
+      supabaseId: 'f0a80123-4567-489a-9abc-123456789abc',
+    });
+    sellerWalletStore.getBalanceSummary.mockResolvedValue([
+      {
+        total_earnings: '500.00',
+        available_balance: '300.00',
+        pending_clearance: '100.00',
+      },
+    ]);
+    sellerWalletStore.getTransactions.mockResolvedValue([
+      {
+        id: 'transaction-1',
+        amount: '100.00',
+        type: 'credit',
+        status: 'pending',
+        description: 'Order FLN-100',
+        created_at: '2026-12-22T10:00:00.000Z',
+      },
+    ]);
+
+    const wallet = await sellerService.getWallet('owner-1');
+
+    expect(sellerWalletStore.getBalanceSummary).toHaveBeenCalledWith(
+      'f0a80123-4567-489a-9abc-123456789abc'
+    );
+    expect(sellerWalletStore.getTransactions).toHaveBeenCalledWith(
+      'f0a80123-4567-489a-9abc-123456789abc'
+    );
+    expect(wallet.summary).toEqual({
+      totalEarnings: 500,
+      availableBalance: 300,
+      pendingClearance: 100,
+    });
+    expect(wallet.transactions[0]).toEqual(
+      expect.objectContaining({ type: 'credit', amount: 100 })
+    );
+  });
+
+  test('rejects wallet access when the seller has no linked Supabase identity', async () => {
+    Seller.findOne.mockResolvedValue(seller);
+    User.findById.mockResolvedValue({ supabaseId: '' });
+
+    await expect(sellerService.getWallet('owner-1')).rejects.toEqual(
+      expect.objectContaining({ statusCode: 409 })
+    );
+    expect(sellerWalletStore.getTransactions).not.toHaveBeenCalled();
+    expect(sellerWalletStore.getBalanceSummary).not.toHaveBeenCalled();
   });
 });

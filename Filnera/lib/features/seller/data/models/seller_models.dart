@@ -6,6 +6,9 @@ class SellerProfile {
     required this.email,
     required this.phone,
     required this.description,
+    this.gstNumber = '',
+    this.returnPolicy = '',
+    this.pickupAddress = '',
   });
 
   final String id;
@@ -14,6 +17,9 @@ class SellerProfile {
   final String email;
   final String phone;
   final String description;
+  final String gstNumber;
+  final String returnPolicy;
+  final String pickupAddress;
 
   factory SellerProfile.fromJson(Map<String, dynamic> json) => SellerProfile(
     id: (json['id'] ?? json['_id'])?.toString() ?? '',
@@ -22,6 +28,9 @@ class SellerProfile {
     email: json['email']?.toString() ?? '',
     phone: json['phone']?.toString() ?? '',
     description: json['description']?.toString() ?? '',
+    gstNumber: json['gstNumber']?.toString() ?? '',
+    returnPolicy: json['returnPolicy']?.toString() ?? '',
+    pickupAddress: json['pickupAddress']?.toString() ?? '',
   );
 }
 
@@ -36,6 +45,9 @@ class SellerProduct {
     required this.compareAtPrice,
     required this.stock,
     required this.isActive,
+    this.brand = '',
+    this.images = const [],
+    this.variants = const [],
   });
 
   final String id;
@@ -47,20 +59,36 @@ class SellerProduct {
   final double compareAtPrice;
   final int stock;
   final bool isActive;
+  final String brand;
+  final List<String> images;
+  final List<Map<String, dynamic>> variants;
 
-  factory SellerProduct.fromJson(Map<String, dynamic> json) => SellerProduct(
-    id: (json['id'] ?? json['_id'])?.toString() ?? '',
-    name: json['name']?.toString() ?? '',
-    description: json['description']?.toString() ?? '',
-    category: json['category']?.toString() ?? '',
-    imageUrl: (json['imageUrl'] ?? json['image_url'])?.toString() ?? '',
-    price: (json['price'] as num?)?.toDouble() ?? 0,
-    compareAtPrice:
-        (json['compareAtPrice'] ?? json['originalPrice'] as num?)?.toDouble() ??
-        0,
-    stock: (json['stock'] as num?)?.toInt() ?? 0,
-    isActive: json['isActive'] as bool? ?? true,
-  );
+  factory SellerProduct.fromJson(Map<String, dynamic> json) {
+    final imageUrl = (json['imageUrl'] ?? json['image_url'])?.toString() ?? '';
+    final images = (json['images'] as List? ?? const <dynamic>[])
+        .map((image) => image.toString())
+        .toList();
+    return SellerProduct(
+      id: (json['id'] ?? json['_id'])?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      description: json['description']?.toString() ?? '',
+      category: json['category']?.toString() ?? '',
+      imageUrl: imageUrl.isEmpty && images.isNotEmpty ? images.first : imageUrl,
+      price: (json['price'] as num?)?.toDouble() ?? 0,
+      compareAtPrice:
+          (json['compareAtPrice'] ?? json['originalPrice'] as num?)
+              ?.toDouble() ??
+          0,
+      stock: (json['stock'] as num?)?.toInt() ?? 0,
+      isActive: json['isActive'] as bool? ?? true,
+      brand: json['brand']?.toString() ?? '',
+      images: images.isEmpty && imageUrl.isNotEmpty ? [imageUrl] : images,
+      variants: (json['variants'] as List? ?? const <dynamic>[])
+          .whereType<Map>()
+          .map((variant) => Map<String, dynamic>.from(variant))
+          .toList(),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'name': name,
@@ -70,6 +98,9 @@ class SellerProduct {
     'price': price,
     'compareAtPrice': compareAtPrice,
     'stock': stock,
+    'brand': brand,
+    'images': images,
+    'variants': variants,
   };
 }
 
@@ -79,12 +110,14 @@ class SellerDashboardStats {
     required this.grossOrderValue,
     required this.todayOrderValue,
     required this.pendingOrders,
+    this.totalOrders = 0,
   });
 
   final int totalProducts;
   final double grossOrderValue;
   final double todayOrderValue;
   final int pendingOrders;
+  final int totalOrders;
 
   factory SellerDashboardStats.fromJson(Map<String, dynamic> json) =>
       SellerDashboardStats(
@@ -92,6 +125,7 @@ class SellerDashboardStats {
         grossOrderValue: (json['grossOrderValue'] as num?)?.toDouble() ?? 0,
         todayOrderValue: (json['todayOrderValue'] as num?)?.toDouble() ?? 0,
         pendingOrders: (json['pendingOrders'] as num?)?.toInt() ?? 0,
+        totalOrders: (json['totalOrders'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -107,6 +141,7 @@ class SellerOrder {
     required this.deliveryAddress,
     required this.items,
     required this.total,
+    this.statusHistory = const [],
   });
 
   final String id;
@@ -119,6 +154,7 @@ class SellerOrder {
   final String deliveryAddress;
   final List<SellerOrderItem> items;
   final double total;
+  final List<Map<String, dynamic>> statusHistory;
 
   factory SellerOrder.fromJson(Map<String, dynamic> json) {
     final shippingAddress = json['shippingAddress'] is Map
@@ -152,6 +188,10 @@ class SellerOrder {
       deliveryAddress: addressParts.join(', '),
       items: items,
       total: (json['total'] as num?)?.toDouble() ?? 0,
+      statusHistory: (json['statusHistory'] as List? ?? const <dynamic>[])
+          .whereType<Map>()
+          .map((event) => Map<String, dynamic>.from(event))
+          .toList(),
     );
   }
 }

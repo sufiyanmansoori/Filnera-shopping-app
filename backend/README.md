@@ -38,11 +38,32 @@ product prices and stock against MongoDB before creating an order. Customers
 can see the order items, shipping address, tracking code, estimated delivery
 date, payment status, and timestamped status history in **My Orders**.
 Order statuses can be advanced by an authenticated admin through
-`PATCH /api/v1/orders/:id/status` with `{"status":"shipped"}`. Status changes
-must move forward through `confirmed`, `processing`, `packed`, `shipped`,
-`out_for_delivery`, and `delivered`.
+`PATCH /api/v1/orders/:id/status` with `{"status":"shipped","location":"Lucknow Hub"}`.
+Status changes must move forward through `confirmed`, `processing`, `packed`,
+`shipped`, `out_for_delivery`, and `delivered`. Tracking events and locations
+are recorded in the existing Supabase `status_history` timeline.
 Stripe orders remain in `pending_payment` until Stripe confirms settlement;
 fulfillment status cannot advance before payment is verified.
+
+### Product and promotion APIs
+
+The product catalogue, variants, reviews, wishlists, and coupons use MongoDB;
+the catalogue is not stored in Supabase, so it must not use a Supabase foreign
+key to a `products` table. Seller products may include `highlights`,
+`specifications`, and `variants` with SKU, size/color, price, stock, and an
+optional HTTPS image. Checkout resolves each selected variant on the backend
+and uses its stored price and stock.
+
+- `GET /api/v1/wishlists`, `POST /api/v1/wishlists` (`productId`), and
+  `DELETE /api/v1/wishlists/:productId` manage a signed-in user's wishlist.
+- `GET /api/v1/reviews/:productId` reads paginated reviews;
+  `POST /api/v1/reviews/:productId` creates one review per signed-in user and
+  refreshes the product rating aggregate.
+- `GET /api/v1/coupons` lists active coupons;
+  `POST /api/v1/coupons/validate` accepts `code` and `cartTotal` for a quote.
+  At order creation the backend revalidates the code against database product
+  and variant prices, so the client-provided cart total or discount is not
+  trusted. Admins can create coupons with `POST /api/v1/coupons`.
 
 Apply `supabase/migrations/202612200001_orders.sql` in the Supabase SQL Editor
 before placing orders. Configure `SUPABASE_URL` and the private
@@ -149,6 +170,16 @@ SQL editor and keep the Flutter project's Supabase URL and publishable key
 configured. The bucket is public-read for catalog images; uploads and edits
 are restricted to each authenticated user's own storage folder. Bank payouts,
 seller approval workflows, and per-seller shipment status are not enabled.
+
+For the read-only seller wallet, apply
+`supabase/migrations/202612220001_seller_wallet.sql` in the Supabase SQL Editor.
+The Flutter app reads the authenticated seller's ledger through
+`GET /api/v1/sellers/wallet`; direct client access to `seller_transactions` is
+revoked and the backend service role is required. `seller_transactions.seller_id`
+stores the seller's Supabase Auth UUID, not the MongoDB seller ID. Ledger
+entries must be written by trusted backend payment/settlement logic. That writer
+and real withdrawals are not enabled, so the wallet may be empty and its demo
+withdrawal button does not submit a request or move money.
 
 From the repository root, `npm run dev` starts both the API and Flutter web
 app. The API listens on port 5000; Flutter defaults to

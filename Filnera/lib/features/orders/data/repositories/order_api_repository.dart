@@ -13,6 +13,7 @@ class OrderApiRepository {
     String paymentMethod = 'cod',
     bool buyNow = false,
     bool smsOptIn = false,
+    String? couponCode,
   }) async {
     final response = await _apiClient.post(
       '/orders',
@@ -22,6 +23,8 @@ class OrderApiRepository {
         'paymentMethod': paymentMethod,
         'buyNow': buyNow,
         'smsOptIn': smsOptIn,
+        if (couponCode != null && couponCode.trim().isNotEmpty)
+          'couponCode': couponCode.trim().toUpperCase(),
       },
     );
     final body = response.data;

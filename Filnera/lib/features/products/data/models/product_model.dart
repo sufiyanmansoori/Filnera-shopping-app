@@ -1,4 +1,5 @@
 import 'product_variant_model.dart';
+import 'product_review_model.dart';
 
 class ProductModel {
   const ProductModel({
@@ -16,6 +17,9 @@ class ProductModel {
     this.stock = 0,
     this.isFeatured = false,
     this.sellerName = 'Filnera Store',
+    this.highlights = const <String>[],
+    this.reviews = const <ProductReviewModel>[],
+    this.sellerId = '',
     this.badge = '',
     this.tags = const <String>[],
     this.variants = const <ProductVariantModel>[],
@@ -39,6 +43,9 @@ class ProductModel {
   final int stock;
   final bool isFeatured;
   final String sellerName;
+  final List<String> highlights;
+  final List<ProductReviewModel> reviews;
+  final String sellerId;
   final String badge;
   final List<String> tags;
   final List<ProductVariantModel> variants;
@@ -48,6 +55,7 @@ class ProductModel {
   final List<String> offers;
 
   bool get hasDiscount => compareAtPrice > price && compareAtPrice > 0;
+  double get avgRating => rating;
 
   double get discountPercent {
     if (!hasDiscount || compareAtPrice <= 0) {
@@ -60,9 +68,12 @@ class ProductModel {
     final imageUrls = (json['images'] as List? ?? const <dynamic>[])
         .map((item) => item.toString())
         .toList();
+    final rawVariants = json['variants'] ?? json['product_variants'];
+    final rawReviews = json['reviews'];
+    final rawSpecifications = json['specifications'];
 
     return ProductModel(
-      id: json['id']?.toString() ?? '',
+      id: (json['id'] ?? json['_id'])?.toString() ?? '',
       name: json['name']?.toString() ?? 'Product',
       description: json['description']?.toString() ?? '',
       price:
@@ -99,7 +110,13 @@ class ProductModel {
                   json['imageUrl']?.toString() ??
                   ''),
             ],
-      rating: double.tryParse(json['rating']?.toString() ?? '0') ?? 0,
+      rating:
+          double.tryParse(
+            (json['avgRating'] ?? json['avg_rating'] ?? json['rating'])
+                    ?.toString() ??
+                '0',
+          ) ??
+          0,
       reviewCount:
           int.tryParse(
             json['review_count']?.toString() ??
@@ -114,23 +131,36 @@ class ProductModel {
           json['seller_name']?.toString() ??
           json['sellerName']?.toString() ??
           'Filnera Store',
+      highlights: (json['highlights'] as List? ?? const <dynamic>[])
+          .map((item) => item.toString())
+          .toList(),
+      reviews: (rawReviews is List ? rawReviews : const <dynamic>[])
+          .whereType<Map>()
+          .map(
+            (item) =>
+                ProductReviewModel.fromJson(Map<String, dynamic>.from(item)),
+          )
+          .toList(),
+      sellerId:
+          json['sellerId']?.toString() ?? json['seller_id']?.toString() ?? '',
       badge: json['badge']?.toString() ?? '',
       tags: (json['tags'] as List? ?? const <dynamic>[])
           .map((item) => item.toString())
           .toList(),
-      variants: (json['variants'] as List? ?? const <dynamic>[])
+      variants: (rawVariants is List ? rawVariants : const <dynamic>[])
           .map(
-            (item) =>
-                ProductVariantModel.fromJson(Map<String, dynamic>.from(item)),
+            (item) => ProductVariantModel.fromJson(
+              Map<String, dynamic>.from(item as Map),
+            ),
           )
           .toList(),
       shortDescription:
           json['short_description']?.toString() ??
           json['shortDescription']?.toString() ??
           '',
-      specifications: Map<String, dynamic>.from(
-        json['specifications'] as Map? ?? const <String, dynamic>{},
-      ),
+      specifications: rawSpecifications is Map
+          ? Map<String, dynamic>.from(rawSpecifications)
+          : const <String, dynamic>{},
       shipping: Map<String, dynamic>.from(
         json['shipping'] as Map? ?? const <String, dynamic>{},
       ),
@@ -155,6 +185,10 @@ class ProductModel {
     'stock': stock,
     'is_featured': isFeatured,
     'seller_name': sellerName,
+    'highlights': highlights,
+    'reviews': reviews.map((review) => review.toJson()).toList(),
+    'sellerId': sellerId,
+    'avg_rating': avgRating,
     'badge': badge,
     'tags': tags,
     'variants': variants.map((variant) => variant.toJson()).toList(),

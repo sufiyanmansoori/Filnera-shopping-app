@@ -6,7 +6,12 @@ const sellerService = require('../../services/seller/seller.service');
 const sellerController = {
   getProfile: asyncHandler(async (req, res) => {
     const item = await sellerService.getSeller(req.user.sub);
-    return successResponse(res, 200, { item: item ? item.toObject() : null }, 'Seller profile fetched');
+    return successResponse(
+      res,
+      200,
+      { item: item ? item.toObject() : null },
+      'Seller profile fetched'
+    );
   }),
 
   register: asyncHandler(async (req, res) => {
@@ -30,20 +35,13 @@ const sellerController = {
   }),
 
   updateProduct: asyncHandler(async (req, res) => {
-    const item = await sellerService.updateProduct(
-      req.user.sub,
-      req.params.id,
-      req.body,
-    );
+    const item = await sellerService.updateProduct(req.user.sub, req.params.id, req.body);
     if (!item) throw new AppError('Product not found.', 404);
     return successResponse(res, 200, { item }, 'Product updated');
   }),
 
   removeProduct: asyncHandler(async (req, res) => {
-    const removed = await sellerService.removeProduct(
-      req.user.sub,
-      req.params.id,
-    );
+    const removed = await sellerService.removeProduct(req.user.sub, req.params.id);
     if (!removed) throw new AppError('Product not found.', 404);
     return successResponse(res, 200, { id: req.params.id }, 'Product removed');
   }),
@@ -51,6 +49,17 @@ const sellerController = {
   getOrders: asyncHandler(async (req, res) => {
     const items = await sellerService.getOrders(req.user.sub);
     return successResponse(res, 200, { items }, 'Seller orders fetched');
+  }),
+
+  getWallet: asyncHandler(async (req, res) => {
+    const wallet = await sellerService.getWallet(req.user.sub);
+    return successResponse(res, 200, wallet, 'Seller wallet fetched');
+  }),
+
+  updateOrderStatus: asyncHandler(async (req, res) => {
+    const item = await sellerService.updateOrderStatus(req.user.sub, req.params.id, req.body);
+    if (!item) throw new AppError('Order not found.', 404);
+    return successResponse(res, 200, { item }, 'Order status updated');
   }),
 
   updateProfile: asyncHandler(async (req, res) => {

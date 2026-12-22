@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../data/models/tracking_event_model.dart';
 import '../providers/order_provider.dart';
 import '../widgets/order_timeline_widget.dart';
 import '../widgets/order_status_widget.dart';
@@ -52,8 +53,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               const SizedBox(height: 14),
               Text('Shipping: ${order.shippingAddress}'),
               const SizedBox(height: 14),
-              const OrderTimelineWidget(
-                timeline: ['Packed', 'Shipped', 'Out for delivery'],
+              OrderTimelineWidget(
+                events: order.statusHistory
+                    .map(TrackingEvent.fromJson)
+                    .toList(growable: false),
+                currentStatus: order.status,
               ),
             ],
           );

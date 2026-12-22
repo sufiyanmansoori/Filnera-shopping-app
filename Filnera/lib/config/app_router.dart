@@ -38,6 +38,7 @@ import '../features/seller/presentation/screens/my_products_screen.dart';
 import '../features/seller/presentation/screens/seller_dashboard_screen.dart';
 import '../features/seller/presentation/screens/seller_orders_screen.dart';
 import '../features/seller/presentation/screens/seller_profile_screen.dart';
+import '../features/seller/presentation/screens/seller_wallet_screen.dart';
 
 class AppRouter {
   static final _authRefresh = _SessionRefreshListenable();
@@ -58,6 +59,7 @@ class AppRouter {
         '/seller/add-product',
         '/seller/orders',
         '/seller/profile',
+        '/seller/wallet',
       };
       if ((protectedLocations.contains(state.uri.path) ||
               state.uri.path.startsWith('/order/')) &&
@@ -135,6 +137,10 @@ class AppRouter {
           GoRoute(
             path: '/seller/profile',
             builder: (context, state) => const SellerProfileScreen(),
+          ),
+          GoRoute(
+            path: '/seller/wallet',
+            builder: (context, state) => const SellerWalletScreen(),
           ),
           GoRoute(
             path: '/account/:section',

@@ -4,11 +4,14 @@ import 'package:provider/provider.dart';
 
 import '../../../cart/data/models/cart_item_model.dart';
 import '../../../cart/presentation/providers/cart_provider.dart';
-import '../../../shop/shop_store.dart';
 import '../../../../core/services/session_service.dart';
 import '../../../checkout/data/checkout_intent_store.dart';
 import '../../data/models/product_model.dart';
+import '../../data/models/product_variant_model.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
 import '../providers/product_provider.dart';
+import '../../../wishlist/presentation/widgets/wishlist_toggle_button.dart';
+import '../../../wishlist/presentation/providers/wishlist_provider.dart';
 
 class ProductDetailScreen extends StatefulWidget {
   const ProductDetailScreen({super.key, required this.productId});
@@ -20,12 +23,29 @@ class ProductDetailScreen extends StatefulWidget {
 }
 
 class _ProductDetailScreenState extends State<ProductDetailScreen> {
+  String? _selectedVariantKey;
+
+  @override
+  void didUpdateWidget(covariant ProductDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.productId != widget.productId) {
+      _selectedVariantKey = null;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final provider = context.read<ProductProvider>();
       provider.fetchProductById(widget.productId);
+      final userId = context.read<AuthProvider>().currentUser?.userId;
+      final wishlist = context.read<WishlistProvider>();
+      if (userId != null &&
+          userId.isNotEmpty &&
+          wishlist.activeUserId != userId) {
+        wishlist.fetchWishlist(userId);
+      }
     });
   }
 
@@ -33,6 +53,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     BuildContext context,
     ProductModel product, {
     required bool buyNow,
+    ProductVariantModel? variant,
   }) async {
     final purchase = buyNow ? 'buy' : 'add';
     if (!SessionService.isAuthenticated.value) {
@@ -42,14 +63,35 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       return;
     }
 
+    if (product.variants.isNotEmpty && variant == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Choose a product variant first.')),
+      );
+      return;
+    }
+    if (variant != null && variant.stock <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This variant is out of stock.')),
+      );
+      return;
+    }
+
     final item = CartItemModel(
       id: product.id,
       productId: product.id,
       productName: product.name,
-      productImage: product.imageUrl,
-      price: product.price,
+      productImage: variant?.imageUrl.isNotEmpty == true
+          ? variant!.imageUrl
+          : product.imageUrl,
+      price: variant?.priceFor(product.price) ?? product.price,
       quantity: 1,
-      variant: 'Default',
+      variant: variant == null
+          ? 'Default'
+          : variant.sku.isNotEmpty
+          ? variant.sku
+          : variant.id.isNotEmpty
+          ? variant.id
+          : variant.displayName,
       seller: product.sellerName,
     );
     if (buyNow) {
@@ -68,6 +110,19 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Added to cart')));
   }
+
+  ProductVariantModel? _selectedVariantFor(ProductModel product) {
+    for (final variant in product.variants) {
+      if (_variantKey(variant) == _selectedVariantKey) return variant;
+    }
+    return null;
+  }
+
+  String _variantKey(ProductVariantModel variant) => variant.sku.isNotEmpty
+      ? variant.sku
+      : variant.id.isNotEmpty
+      ? variant.id
+      : variant.displayName;
 
   @override
   Widget build(BuildContext context) {
@@ -111,9 +166,15 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             );
           }
 
+          final selectedVariant = _selectedVariantFor(product);
+          final itemStock = selectedVariant?.stock ?? product.stock;
+          final itemPrice =
+              selectedVariant?.priceFor(product.price) ?? product.price;
           final imageList = product.images.isNotEmpty
-              ? product.images
-              : <String>[product.imageUrl];
+              ? (selectedVariant?.imageUrl.isNotEmpty == true
+                    ? <String>[selectedVariant!.imageUrl, ...product.images]
+                    : product.images)
+              : <String>[selectedVariant?.imageUrl ?? product.imageUrl];
 
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
@@ -172,9 +233,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                       size: 18,
                     ),
                     const SizedBox(width: 4),
-                    Text('${product.rating} (${product.reviewCount} reviews)'),
+                    Text(
+                      '${product.avgRating} (${product.reviewCount} reviews)',
+                    ),
                     const SizedBox(width: 10),
-                    if (product.stock > 0)
+                    if (itemStock > 0)
                       const Chip(
                         label: Text('In stock'),
                         visualDensity: VisualDensity.compact,
@@ -191,14 +254,14 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      '₹${product.price.toStringAsFixed(0)}',
+                      '₹${itemPrice.toStringAsFixed(0)}',
                       style: const TextStyle(
                         fontSize: 30,
                         fontWeight: FontWeight.w800,
                       ).copyWith(color: colors.primary),
                     ),
                     const SizedBox(width: 8),
-                    if (product.compareAtPrice > 0)
+                    if (product.compareAtPrice > itemPrice)
                       Text(
                         '₹${product.compareAtPrice.toStringAsFixed(0)}',
                         style: const TextStyle(
@@ -227,13 +290,43 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                       ),
                   ],
                 ),
+                if (product.variants.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  _infoCard(
+                    title: 'Choose size or colour',
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: product.variants.map((variant) {
+                        final key = _variantKey(variant);
+                        final selected = key == _selectedVariantKey;
+                        return ChoiceChip(
+                          label: Text(
+                            '${variant.displayName} · ₹${variant.priceFor(product.price).toStringAsFixed(0)}'
+                            '${variant.stock == 0 ? ' · Out of stock' : ''}',
+                          ),
+                          selected: selected,
+                          onSelected: variant.stock <= 0
+                              ? null
+                              : (_) =>
+                                    setState(() => _selectedVariantKey = key),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 _infoCard(
                   title: 'Highlights',
                   child: Wrap(
                     spacing: 8,
                     runSpacing: 8,
-                    children: product.tags.isEmpty
+                    children: product.highlights.isNotEmpty
+                        ? product.highlights
+                              .take(10)
+                              .map((item) => Chip(label: Text(item)))
+                              .toList()
+                        : product.tags.isEmpty
                         ? const [
                             Chip(label: Text('Top seller')),
                             Chip(label: Text('Fast delivery')),
@@ -314,11 +407,15 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   children: [
                     Expanded(
                       child: FilledButton.icon(
-                        onPressed: product.stock > 0
+                        onPressed:
+                            itemStock > 0 &&
+                                (product.variants.isEmpty ||
+                                    selectedVariant != null)
                             ? () => _purchaseProduct(
                                 context,
                                 product,
                                 buyNow: false,
+                                variant: selectedVariant,
                               )
                             : null,
                         icon: const Icon(Icons.add_shopping_cart_rounded),
@@ -332,11 +429,15 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: FilledButton(
-                        onPressed: product.stock > 0
+                        onPressed:
+                            itemStock > 0 &&
+                                (product.variants.isEmpty ||
+                                    selectedVariant != null)
                             ? () => _purchaseProduct(
                                 context,
                                 product,
                                 buyNow: true,
+                                variant: selectedVariant,
                               )
                             : null,
                         style: FilledButton.styleFrom(
@@ -350,20 +451,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 ),
                 Align(
                   alignment: Alignment.centerRight,
-                  child: ValueListenableBuilder<Set<String>>(
-                    valueListenable: ShopStore.wishlist,
-                    builder: (context, savedItems, _) {
-                      final isSaved = savedItems.contains(product.id);
-                      return TextButton.icon(
-                        onPressed: () => ShopStore.toggleWishlist(product.id),
-                        icon: Icon(
-                          isSaved
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                        ),
-                        label: Text(isSaved ? 'Saved' : 'Add to wishlist'),
-                      );
-                    },
+                  child: WishlistToggleButton(
+                    productId: product.id,
+                    product: product,
                   ),
                 ),
                 const SizedBox(height: 20),

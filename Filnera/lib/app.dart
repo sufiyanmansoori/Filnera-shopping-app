@@ -10,6 +10,8 @@ import 'features/cart/presentation/providers/cart_provider.dart';
 import 'features/auth/presentation/providers/auth_provider.dart';
 import 'features/products/data/repositories/product_repository_impl.dart';
 import 'features/products/presentation/providers/product_provider.dart';
+import 'features/wishlist/data/repositories/wishlist_repository_impl.dart';
+import 'features/wishlist/presentation/providers/wishlist_provider.dart';
 
 class FilneraApp extends StatefulWidget {
   const FilneraApp({super.key});
@@ -22,6 +24,7 @@ class _FilneraAppState extends State<FilneraApp> {
   flutter.ThemeMode _themeMode = flutter.ThemeMode.system;
   late final AuthProvider _authProvider;
   late final CartProvider _cartProvider;
+  late final WishlistProvider _wishlistProvider;
 
   @override
   void initState() {
@@ -29,10 +32,12 @@ class _FilneraAppState extends State<FilneraApp> {
     _themeMode = ThemePreferenceService.initialMode;
     _authProvider = AuthProvider();
     _cartProvider = CartProvider(repository: CartRepositoryImpl());
+    _wishlistProvider = WishlistProvider(repository: WishlistRepositoryImpl());
     _authProvider.loadSession().then((_) {
       final user = _authProvider.currentUser;
       if (mounted && user != null && _authProvider.isAuthenticated) {
         _cartProvider.fetchCart(user.userId);
+        _wishlistProvider.fetchWishlist(user.userId);
       }
     });
     ThemePreferenceService.themeMode.addListener(_themeChanged);
@@ -43,6 +48,7 @@ class _FilneraAppState extends State<FilneraApp> {
     ThemePreferenceService.themeMode.removeListener(_themeChanged);
     _authProvider.dispose();
     _cartProvider.dispose();
+    _wishlistProvider.dispose();
     super.dispose();
   }
 
@@ -60,6 +66,7 @@ class _FilneraAppState extends State<FilneraApp> {
       providers: [
         ChangeNotifierProvider.value(value: _authProvider),
         ChangeNotifierProvider.value(value: _cartProvider),
+        ChangeNotifierProvider.value(value: _wishlistProvider),
         ChangeNotifierProvider(
           create: (_) => ProductProvider(repository: ProductRepositoryImpl()),
         ),

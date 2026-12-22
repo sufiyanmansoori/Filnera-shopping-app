@@ -1,7 +1,6 @@
 import '../../../../core/network/api_client.dart';
 import '../datasources/wishlist_local_datasource.dart';
 import '../datasources/wishlist_remote_datasource.dart';
-import '../models/wishlist_item_model.dart';
 import '../models/wishlist_model.dart';
 
 abstract class WishlistRepository {
@@ -24,27 +23,18 @@ class WishlistRepositoryImpl implements WishlistRepository {
 
   @override
   Future<WishlistModel> fetchWishlist(String userId) async {
-    try {
-      final remote = await _remoteDataSource.fetchWishlist(userId);
-      await _localDataSource.saveWishlist(remote);
-      return remote;
-    } catch (_) {
-      final cached = await _localDataSource.getWishlist();
-      return cached ??
-          WishlistModel(
-            items: <WishlistItemModel>[],
-            updatedAt: DateTime.now(),
-          );
-    }
+    final remote = await _remoteDataSource.fetchWishlist(userId);
+    await _localDataSource.saveWishlist(userId, remote);
+    return remote;
   }
 
   @override
   Future<void> addToWishlist(String userId, String productId) async {
-    await _remoteDataSource.fetchWishlist(userId);
+    await _remoteDataSource.addToWishlist(productId);
   }
 
   @override
   Future<void> removeFromWishlist(String userId, String productId) async {
-    await _remoteDataSource.fetchWishlist(userId);
+    await _remoteDataSource.removeFromWishlist(productId);
   }
 }

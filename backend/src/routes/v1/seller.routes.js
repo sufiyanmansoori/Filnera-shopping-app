@@ -12,4 +12,6 @@ router.post('/products', sellerController.createProduct);
 router.put('/products/:id', sellerController.updateProduct);
 router.delete('/products/:id', sellerController.removeProduct);
 router.get('/orders', sellerController.getOrders);
+router.get('/wallet', sellerController.getWallet);
+router.patch('/orders/:id/status', sellerController.updateOrderStatus);
 module.exports = router;

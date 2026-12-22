@@ -37,7 +37,12 @@ class OrderRemoteDataSource {
 
   Future<TrackingModel> fetchTracking(String orderId) async {
     final response = await _apiClient.get('/orders/$orderId/tracking');
-    return TrackingModel.fromJson(Map<String, dynamic>.from(response.data));
+    final body = response.data;
+    final data = body is Map ? body['data'] : null;
+    if (data is! Map) {
+      throw const FormatException('Order tracking response is invalid.');
+    }
+    return TrackingModel.fromJson(Map<String, dynamic>.from(data));
   }
 
   Future<ReturnModel> submitReturn(String orderId, String reason) async {

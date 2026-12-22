@@ -8,6 +8,8 @@ class ProductReviewModel {
     required this.createdAt,
     this.verified = false,
     this.helpfulCount = 0,
+    this.userId = '',
+    this.images = const <String>[],
   });
 
   final String id;
@@ -18,17 +20,24 @@ class ProductReviewModel {
   final DateTime createdAt;
   final bool verified;
   final int helpfulCount;
+  final String userId;
+  final List<String> images;
 
   factory ProductReviewModel.fromJson(Map<String, dynamic> json) {
+    final user = json['user'];
+    final userMap = user is Map ? Map<String, dynamic>.from(user) : null;
     return ProductReviewModel(
-      id: json['id']?.toString() ?? '',
+      id: (json['id'] ?? json['_id'])?.toString() ?? '',
       reviewerName:
+          json['userName']?.toString() ??
+          json['user_name']?.toString() ??
+          userMap?['name']?.toString() ??
           json['reviewer_name']?.toString() ??
           json['reviewerName']?.toString() ??
           'Verified buyer',
       rating: double.tryParse(json['rating']?.toString() ?? '0') ?? 0,
       title: json['title']?.toString() ?? 'Review',
-      comment: json['comment']?.toString() ?? '',
+      comment: json['comment']?.toString() ?? json['review']?.toString() ?? '',
       createdAt:
           DateTime.tryParse(
             json['created_at']?.toString() ??
@@ -44,6 +53,14 @@ class ProductReviewModel {
                 '0',
           ) ??
           0,
+      userId:
+          json['userId']?.toString() ??
+          json['user_id']?.toString() ??
+          userMap?['id']?.toString() ??
+          '',
+      images: (json['images'] as List? ?? const <dynamic>[])
+          .map((image) => image.toString())
+          .toList(),
     );
   }
 
@@ -56,5 +73,7 @@ class ProductReviewModel {
     'created_at': createdAt.toIso8601String(),
     'verified': verified,
     'helpful_count': helpfulCount,
+    'user_id': userId,
+    'images': images,
   };
 }

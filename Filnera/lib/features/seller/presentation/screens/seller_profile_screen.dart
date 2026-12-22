@@ -16,6 +16,9 @@ class _SellerProfileScreenState extends State<SellerProfileScreen> {
   final _shopName = TextEditingController();
   final _phone = TextEditingController();
   final _description = TextEditingController();
+  final _gstNumber = TextEditingController();
+  final _returnPolicy = TextEditingController();
+  final _pickupAddress = TextEditingController();
   bool _isLoading = true;
   bool _isSaving = false;
   String? _email;
@@ -33,6 +36,9 @@ class _SellerProfileScreenState extends State<SellerProfileScreen> {
     _shopName.dispose();
     _phone.dispose();
     _description.dispose();
+    _gstNumber.dispose();
+    _returnPolicy.dispose();
+    _pickupAddress.dispose();
     super.dispose();
   }
 
@@ -60,6 +66,9 @@ class _SellerProfileScreenState extends State<SellerProfileScreen> {
     _shopName.text = profile.shopName;
     _phone.text = profile.phone;
     _description.text = profile.description;
+    _gstNumber.text = profile.gstNumber;
+    _returnPolicy.text = profile.returnPolicy;
+    _pickupAddress.text = profile.pickupAddress;
     _email = profile.email;
   }
 
@@ -67,7 +76,9 @@ class _SellerProfileScreenState extends State<SellerProfileScreen> {
     if (_displayName.text.trim().isEmpty ||
         _shopName.text.trim().isEmpty ||
         _phone.text.trim().length < 7) {
-      setState(() => _error = 'Enter a contact name, shop name, and valid phone.');
+      setState(
+        () => _error = 'Enter a contact name, shop name, and valid phone.',
+      );
       return;
     }
     setState(() {
@@ -80,14 +91,19 @@ class _SellerProfileScreenState extends State<SellerProfileScreen> {
         shopName: _shopName.text.trim(),
         phone: _phone.text.trim(),
         description: _description.text.trim(),
+        gstNumber: _gstNumber.text.trim(),
+        returnPolicy: _returnPolicy.text.trim(),
+        pickupAddress: _pickupAddress.text.trim(),
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Shop profile updated.')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Shop profile updated.')));
       }
     } catch (error) {
-      if (mounted) setState(() => _error = 'Profile could not be saved: $error');
+      if (mounted) {
+        setState(() => _error = 'Profile could not be saved: $error');
+      }
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -111,7 +127,11 @@ class _SellerProfileScreenState extends State<SellerProfileScreen> {
                 ),
               _field(_displayName, 'Contact name'),
               _field(_shopName, 'Shop name'),
-              _field(_phone, 'Contact phone', keyboardType: TextInputType.phone),
+              _field(
+                _phone,
+                'Contact phone',
+                keyboardType: TextInputType.phone,
+              ),
               if (_email != null)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -119,9 +139,12 @@ class _SellerProfileScreenState extends State<SellerProfileScreen> {
                   subtitle: Text(_email!),
                 ),
               _field(_description, 'Shop description', maxLines: 4),
+              _field(_gstNumber, 'GST number (optional)'),
+              _field(_returnPolicy, 'Return policy', maxLines: 4),
+              _field(_pickupAddress, 'Pickup address', maxLines: 3),
               const SizedBox(height: 16),
               const Text(
-                'Bank account and seller payouts are not configured. Do not enter bank details here.',
+                'Bank details and payouts are not available until secure payout processing is enabled.',
                 style: TextStyle(color: Colors.grey),
               ),
               const SizedBox(height: 16),
