@@ -1,0 +1,15 @@
+const express = require('express');
+const { sellerController } = require('../../controllers');
+const { authMiddleware } = require('../../middleware');
+const router = express.Router();
+router.use(authMiddleware);
+router.get('/me', sellerController.getProfile);
+router.post('/register', sellerController.register);
+router.get('/dashboard', sellerController.getDashboard);
+router.patch('/profile', sellerController.updateProfile);
+router.get('/products', sellerController.getProducts);
+router.post('/products', sellerController.createProduct);
+router.put('/products/:id', sellerController.updateProduct);
+router.delete('/products/:id', sellerController.removeProduct);
+router.get('/orders', sellerController.getOrders);
+module.exports = router;

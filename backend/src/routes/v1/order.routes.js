@@ -1,0 +1,11 @@
+const express = require('express');
+const { orderController } = require('../../controllers');
+const { authMiddleware } = require('../../middleware');
+const router = express.Router();
+router.get('/', authMiddleware, orderController.getOrders);
+router.post('/', authMiddleware, orderController.createOrder);
+router.get('/:id/tracking', authMiddleware, orderController.getTracking);
+router.post('/:id/notifications/retry', authMiddleware, orderController.retryNotifications);
+router.patch('/:id/status', authMiddleware, orderController.updateStatus);
+router.get('/:id', authMiddleware, orderController.getOrderById);
+module.exports = router;

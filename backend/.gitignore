@@ -1,0 +1,29 @@
+node_modules
+.env
+.env.*
+!.env.example
+logs/*.log
+dist
+coverage
+.DS_Store
+.npm
+# Secrets & Config
+.env
+.env.local
+*.key
+config.json
+
+# Flutter/Dart Build Artifacts
+build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+ios/Pods/
+android/.gradle/
+web/build/
+
+# OS Files
+.DS_Store
+Thumbs.db
